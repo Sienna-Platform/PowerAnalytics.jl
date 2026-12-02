@@ -5,31 +5,8 @@ const DATETIME_COL = "DateTime"
 "Name of a column that represents whole-of-`System` data. Currently equal to `\"$SYSTEM_COL\"`."
 const SYSTEM_COL = "System"
 
-"The key entry types that can be paired with a `System` rather than a `Component`"
-const SystemEntryType = Union{IOM.VariableType, IOM.ExpressionType}
-
-"""
-Create an `IOM.OptimizationContainerKey` from the given key entry type and component.
-
-The entry types all descend from `IS.Optimization.OptimizationKeyType`. There is no
-`ConstraintType` method because PowerAnalytics does not read duals.
-
-# Arguments
- - `entry`: the key entry type
- - `component` (`::Type{<:Union{Component, PSY.System}}` or `::Type{<:Component}` depending
-   on the key type): the component type
-"""
-function make_key end
-make_key(entry::Type{<:IOM.VariableType}, component::Type{<:Union{Component, PSY.System}}) =
-    IOM.VariableKey(entry, component)
-make_key(entry::Type{<:IOM.ExpressionType}, comp::Type{<:Union{Component, PSY.System}}) =
-    IOM.ExpressionKey(entry, comp)
-make_key(entry::Type{<:IOM.ParameterType}, component::Type{<:Component}) =
-    IOM.ParameterKey(entry, component)
-make_key(entry::Type{<:IOM.AuxVariableType}, component::Type{<:Component}) =
-    IOM.AuxVarKey(entry, component)
-make_key(entry::Type{<:IOM.InitialConditionType}, component::Type{<:Component}) =
-    IOM.InitialConditionKey(entry, component)
+"Supertype of the keys that name an outputs entry by its entry-type name."
+abstract type AbstractNamedKey end
 
 """
 An output variable named by its entry-type name rather than by the type itself.
@@ -41,7 +18,7 @@ at read time to form the encoded key the outputs store uses.
 
 See also: [`AuxVariableName`](@ref)
 """
-struct VariableName
+struct VariableName <: AbstractNamedKey
     name::String
 end
 
@@ -50,7 +27,7 @@ An output auxiliary variable named by its entry-type name rather than by the typ
 
 See also: [`VariableName`](@ref)
 """
-struct AuxVariableName
+struct AuxVariableName <: AbstractNamedKey
     name::String
 end
 
@@ -59,189 +36,49 @@ An output parameter named by its entry-type name rather than by the type itself.
 
 See also: [`VariableName`](@ref)
 """
-struct ParameterName
+struct ParameterName <: AbstractNamedKey
     name::String
 end
 
-get_name(key::VariableName) = key.name
-get_name(key::AuxVariableName) = key.name
-get_name(key::ParameterName) = key.name
+"""
+An output expression named by its entry-type name rather than by the type itself.
+
+See also: [`VariableName`](@ref)
+"""
+struct ExpressionName <: AbstractNamedKey
+    name::String
+end
+
+get_name(key::AbstractNamedKey) = key.name
 
 "Compose the encoded key string the outputs store uses for a named entry."
-_encode(key::Union{VariableName, AuxVariableName, ParameterName}, ::Type{T}) where {T} =
+_encode(key::AbstractNamedKey, ::Type{T}) where {T} =
     key.name * COMPONENT_NAME_DELIMITER * string(nameof(T))
 
 _with_name(::VariableName, encoded::String) = VariableName(encoded)
 _with_name(::AuxVariableName, encoded::String) = AuxVariableName(encoded)
 _with_name(::ParameterName, encoded::String) = ParameterName(encoded)
+_with_name(::ExpressionName, encoded::String) = ExpressionName(encoded)
 
 """
-The single boundary between PowerAnalytics and an optimization outputs container.
-
-To support a new outputs type — a future simulation-outputs type, for instance — add a
-method here. Nothing in the metrics layer needs to change.
+The single boundary between PowerAnalytics and an outputs artifact.
 
 Returns a wide DataFrame: a `$DATETIME_COL` column plus one column per component.
 """
 function read_key_wide end
 
-function read_key_wide(
-    outputs::IOM.OptimizationProblemOutputs,
-    key::IOM.OptimizationContainerKey;
-    start_time::Union{Nothing, DateTime} = nothing,
-    len::Union{Int, Nothing} = nothing,
-)
-    return only(
-        values(
-            IOM.read_outputs_with_keys(
-                outputs,
-                [key];
-                start_time = start_time,
-                len = len,
-                table_format = IS.TableFormat.WIDE,
-            ),
-        ),
-    )
-end
-
-"""
-Fallback for any `IS.Outputs` that isn't `IOM.OptimizationProblemOutputs` (a PowerSimulations
-`Simulation`'s per-problem outputs, for instance): reduce the typed key to its encoded name
-and re-dispatch through the `VariableName`/`AuxVariableName`/`ParameterName` methods below.
-This is what lets PowerAnalytics read from such an outputs type without PowerAnalytics
-depending on it — the type only needs to implement `IOM.read_variable`/`read_aux_variable`/
-`read_parameter` by name, which every `IS.Outputs` subtype is expected to.
-
-Not ambiguous with the `OptimizationProblemOutputs` method above: both take
-`::IOM.OptimizationContainerKey` for the second argument, so the two differ only in the
-first, where `OptimizationProblemOutputs <: IS.Outputs` totally orders them.
-"""
-function read_key_wide(
-    outputs::IS.Outputs,
-    key::IOM.OptimizationContainerKey;
-    start_time::Union{Nothing, DateTime} = nothing,
-    len::Union{Int, Nothing} = nothing,
-)
-    encoded = IOM.encode_key_as_string(key)
-    named_key = _as_named_key(key, encoded)
-    return read_key_wide(outputs, named_key; start_time = start_time, len = len)
-end
-
-_as_named_key(::IOM.VariableKey, encoded::String) = VariableName(encoded)
-_as_named_key(::IOM.AuxVarKey, encoded::String) = AuxVariableName(encoded)
-_as_named_key(::IOM.ParameterKey, encoded::String) = ParameterName(encoded)
-_as_named_key(key::IOM.OptimizationContainerKey, ::String) = error(
-    "No named-key equivalent for $(typeof(key)) is defined, so it cannot be read from an " *
-    "outputs type other than IOM.OptimizationProblemOutputs. Add a `VariableName`-style " *
-    "wrapper and a `_as_named_key` method for it if this entry type needs to be readable " *
-    "from other outputs types.",
-)
-
-"""
-Reduce a `read_variable`/`read_aux_variable`/`read_parameter` output to one flat wide
-`DataFrame`, honoring `read_key_wide`'s own contract regardless of outputs type.
-
-Most outputs types already return that shape directly. Some (a rolling-horizon
-`Simulation`'s per-problem outputs, for instance) instead return a per-window
-`SortedDict{DateTime,DataFrame}` under `TableFormat.WIDE`, because consecutive windows
-overlap and only each window's non-overlapping prefix is realized — narrow, per-window data
-that `read_key_wide` has historically just handed back as-is, breaking every caller that
-expects the one-DataFrame contract. Stitch it down to the realized time series here instead
-of pushing that reshaping onto every caller.
-"""
-_make_wide(raw::DataFrame, outputs::IS.Outputs, start_time, len) = raw
-
-function _make_wide(
-    raw::AbstractDict{Dates.DateTime, DataFrame},
-    outputs::IS.Outputs,
-    start_time,
-    len,
-)
-    realized = realized_timestamps(outputs; start_time = start_time, len = len)
-    initial_times = sort!(collect(keys(raw)))
-    pieces = DataFrame[]
-    for (i, t0) in enumerate(initial_times)
-        window = raw[t0]
-        if i < length(initial_times)
-            window = filter(DATETIME_COL => t -> t0 <= t < initial_times[i + 1], window)
-        end
-        push!(pieces, window)
-    end
-    stitched = vcat(pieces...)
-    return filter(DATETIME_COL => in(realized), stitched)
-end
-
-read_key_wide(
-    outputs::IS.Outputs,
-    key::VariableName;
-    start_time::Union{Nothing, DateTime} = nothing,
-    len::Union{Int, Nothing} = nothing,
-) = _make_wide(
-    IOM.read_variable(
-        outputs,
-        key.name;
-        start_time = start_time,
-        len = len,
-        table_format = IS.TableFormat.WIDE,
-    ),
-    outputs,
-    start_time,
-    len,
-)
-
-read_key_wide(
-    outputs::IS.Outputs,
-    key::AuxVariableName;
-    start_time::Union{Nothing, DateTime} = nothing,
-    len::Union{Int, Nothing} = nothing,
-) = _make_wide(
-    IOM.read_aux_variable(
-        outputs,
-        key.name;
-        start_time = start_time,
-        len = len,
-        table_format = IS.TableFormat.WIDE,
-    ),
-    outputs,
-    start_time,
-    len,
-)
-
-read_key_wide(
-    outputs::IS.Outputs,
-    key::ParameterName;
-    start_time::Union{Nothing, DateTime} = nothing,
-    len::Union{Int, Nothing} = nothing,
-) = _make_wide(
-    IOM.read_parameter(
-        outputs,
-        key.name;
-        start_time = start_time,
-        len = len,
-        table_format = IS.TableFormat.WIDE,
-    ),
-    outputs,
-    start_time,
-    len,
-)
-
 "Build the key that fetches `entry` for a component of type `T`."
-_component_key(entry::Type, ::Type{T}) where {T <: Component} = make_key(entry, T)
-_component_key(
-    entry::Union{VariableName, AuxVariableName, ParameterName},
-    ::Type{T},
-) where {T <: Component} =
-    _with_name(entry, _encode(entry, T))
+function _component_key(entry::AbstractNamedKey, ::Type{T}) where {T <: Component}
+    return _with_name(entry, _encode(entry, T))
+end
 
 "Build the key that fetches a `System`-keyed `entry`."
-_system_key(entry::Type) = make_key(entry, PSY.System)
-_system_key(entry::Union{VariableName, AuxVariableName, ParameterName}) =
-    _with_name(entry, _encode(entry, PSY.System))
+function _system_key(entry::AbstractNamedKey)
+    return _with_name(entry, _encode(entry, PSY.System))
+end
 
-"Human-readable form of a key or named key, for error messages."
-_key_label(key::IOM.OptimizationContainerKey) = IOM.encode_key_as_string(key)
-_key_label(key::Union{VariableName, AuxVariableName, ParameterName}) = key.name
-_key_label(entry::Type) = string(nameof(entry))
+"Human-readable form of a named key, for error messages."
+_key_label(key::AbstractNamedKey) = get_name(key)
 
 "Pull `comp`'s column out of a wide output frame, erroring with context when it is absent."
 function _select_component_column(df::DataFrame, comp::Component, entry)
@@ -260,10 +97,8 @@ end
 """
 Fetch one `Component`'s column of raw model outputs.
 
-`entry` is either an entry type PowerAnalytics can name directly (an `IOM` variable,
-parameter, expression, or auxiliary-variable type) or a [`VariableName`](@ref) /
-[`AuxVariableName`](@ref) / [`ParameterName`](@ref) for entries defined in packages
-PowerAnalytics does not depend on.
+`entry` is a [`VariableName`](@ref), [`AuxVariableName`](@ref), [`ParameterName`](@ref), or
+[`ExpressionName`](@ref).
 """
 function read_component_output(
     outputs::IS.Outputs,
@@ -294,4 +129,183 @@ function read_system_indexed_output(
     key = _system_key(entry)
     df = read_key_wide(outputs, key; start_time = start_time, len = len)
     return _select_component_column(df, comp, entry)
+end
+
+# WIDE READ OF A LoadedOutputs
+struct ExecutionRole end
+struct HorizonRole end
+struct TimeRole end
+struct ComponentRole end
+
+_role(::IS.ExecutionAxis) = ExecutionRole()
+_role(::IS.HorizonAxis) = HorizonRole()
+_role(::IS.TimeAxis) = TimeRole()
+_role(::IS.ComponentAxis) = ComponentRole()
+
+"Dataset key without a trailing delimiter when `meta` is empty."
+function _dataset_label(d::IS.OutputDataset)
+    parts = [IS.get_entry_type(d), IS.get_component_type(d)]
+    if !isempty(IS.get_meta(d))
+        push!(parts, IS.get_meta(d))
+    end
+    return join(parts, COMPONENT_NAME_DELIMITER)
+end
+
+function _unsupported_layout(o::LoadedOutputs, d::IS.OutputDataset, names)
+    throw(
+        ArgumentError(
+            "model $(get_model_name(o)): the wide read cannot show dataset " *
+            "$(_dataset_label(d)) with axes $(join(reverse(names), ", "))",
+        ),
+    )
+end
+
+function _find_dataset(o::LoadedOutputs, key::AbstractNamedKey)
+    parts = split(get_name(key), COMPONENT_NAME_DELIMITER)
+    if length(parts) < 2
+        throw(
+            ArgumentError(
+                "model $(get_model_name(o)): key $(get_name(key)) needs the form " *
+                "<EntryType>$(COMPONENT_NAME_DELIMITER)<ComponentType>",
+            ),
+        )
+    end
+    meta = join(parts[3:end], COMPONENT_NAME_DELIMITER)
+    for d in IS.get_datasets(get_model(o))
+        if IS.get_entry_type(d) == parts[1] &&
+           IS.get_component_type(d) == parts[2] &&
+           IS.get_meta(d) == meta
+            return d
+        end
+    end
+    throw(
+        NoOutputError(
+            "model $(get_model_name(o)) has no dataset $(get_name(key))",
+        ),
+    )
+end
+
+function _stored_timestamps(o::LoadedOutputs, name::AbstractString)
+    return IS.get_timestamps(IS.read_axis_data(get_reader(o), get_model_name(o), name))
+end
+
+function _labels(o::LoadedOutputs, d, name::AbstractString)
+    labels = IS.get_labels(IS.read_axis_data(get_reader(o), get_model_name(o), name))
+    if size(labels, 1) != 1
+        throw(
+            ArgumentError(
+                "model $(get_model_name(o)): dataset $(_dataset_label(d)) has " *
+                "$(size(labels, 1)) columns per component, the wide read shows one",
+            ),
+        )
+    end
+    return vec(labels)
+end
+
+# Rows kept from each execution: all steps for one execution, else one interval.
+function _steps_per_execution(exec::IS.ExecutionAxis, horizon::IS.HorizonAxis, o, what)
+    interval = IS.get_interval(exec)
+    resolution = IS.get_resolution(horizon)
+    if IS.axis_length(exec) == 1
+        return IS.axis_length(horizon)
+    end
+    n = div(interval, resolution)
+    if !iszero(rem(interval, resolution)) || n < 1 || n > IS.axis_length(horizon)
+        throw(
+            ArgumentError(
+                "model $(get_model_name(o)): $what has an " *
+                "interval of $interval and a resolution of $resolution. The interval " *
+                "must hold 1 to $(IS.axis_length(horizon)) whole resolution steps",
+            ),
+        )
+    end
+    return n
+end
+
+# The first `n` steps of each execution, in order.
+function _joined_timestamps(starts, horizon::IS.HorizonAxis, n)
+    res = IS.get_resolution(horizon)
+    return [starts[e] + (h - 1) * res for e in eachindex(starts) for h in 1:n]
+end
+
+# Each `_realize` returns (timestamps, matrix with one row per timestamp).
+function _realize(
+    ::Tuple{HorizonRole, ComponentRole, ExecutionRole},
+    o, d, arr, names, axes,
+)
+    horizon, _, exec = axes
+    n = _steps_per_execution(exec, horizon, o, "dataset $(_dataset_label(d))")
+    starts = _stored_timestamps(o, names[3])
+    ts = _joined_timestamps(starts, horizon, n)
+    mat = vcat((arr[1:n, :, e] for e in 1:size(arr, 3))...)
+    return ts, mat
+end
+
+function _realize(::Tuple{ComponentRole, ExecutionRole}, o, d, arr, names, axes)
+    return _stored_timestamps(o, names[2]), permutedims(arr)
+end
+
+function _realize(::Tuple{ComponentRole, TimeRole}, o, d, arr, names, axes)
+    return _stored_timestamps(o, names[2]), permutedims(arr)
+end
+
+function _realize(roles, o, d, arr, names, axes)
+    return _unsupported_layout(o, d, names)
+end
+
+function _component_axis_name(::Tuple{HorizonRole, ComponentRole, ExecutionRole}, names)
+    return names[2]
+end
+function _component_axis_name(::Tuple{ComponentRole, ExecutionRole}, names)
+    return names[1]
+end
+function _component_axis_name(::Tuple{ComponentRole, TimeRole}, names)
+    return names[1]
+end
+
+function _slice_rows(df::DataFrame, start_time, len)
+    if !isnothing(start_time)
+        df = filter(DATETIME_COL => >=(start_time), df)
+    end
+    if !isnothing(len)
+        df = first(df, len)
+    end
+    return df
+end
+
+function _realize_dataset(o::LoadedOutputs, d::IS.OutputDataset)
+    arr, names = IS.read_dataset(
+        get_reader(o),
+        get_model_name(o),
+        IS.get_entry_type(d),
+        IS.get_component_type(d);
+        meta = IS.get_meta(d),
+    )
+    axes = Tuple(IS.get_axis(get_reader(o), get_model_name(o), n) for n in names)
+    roles = map(_role, axes)
+    ts, mat = _realize(roles, o, d, arr, names, axes)
+    labels = _labels(o, d, _component_axis_name(roles, names))
+    return ts, mat, labels
+end
+
+function _read_wide(o::LoadedOutputs, key::AbstractNamedKey, start_time, len)
+    d = _find_dataset(o, key)
+    ts, mat, labels = _realize_dataset(o, d)
+    mat = to_natural_units(mat, d, get_base_power(o), get_model_name(o))
+    df = DataFrame(mat, labels)
+    DataFrames.insertcols!(df, 1, DATETIME_COL => ts)
+    return _slice_rows(df, start_time, len)
+end
+
+"""
+Read a named key from `o` as a wide `DataFrame`: `$DATETIME_COL` plus one column per
+component label, in natural units. Decision-model executions join into one time axis.
+"""
+function read_key_wide(
+    o::LoadedOutputs,
+    key::AbstractNamedKey;
+    start_time::Union{Nothing, DateTime} = nothing,
+    len::Union{Int, Nothing} = nothing,
+)
+    return _read_wide(o, key, start_time, len)
 end

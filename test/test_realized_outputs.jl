@@ -1,121 +1,121 @@
-const _RO_TIMESTAMPS = [Dates.DateTime(2024, 1, 1) + Dates.Hour(i) for i in 0:3]
-const _RO_KEY = IOM.VariableKey(IOM.ActivePowerVariable, PSY.ThermalStandard)
-const _RO_UUID = Base.UUID("123e4567-e89b-12d3-a456-426614174000")
-const _RO_VALUES = [1.0, 2.0, 3.0, 4.0]
+test_rz_sys = PSB.build_system(PSB.PSITestSystems, "c_sys5")
+const _RZ_START = Dates.DateTime(2024, 1, 1)
+const _RZ_KEY = PA.VariableName("ActivePowerVariable__ThermalStandard")
 
-"A minimal populated `IOM.OptimizationProblemOutputs`, mirroring `test_load_outputs.jl`.
-`variable_values` are stored long-format (`name`/`time_index`/`value`), as `IOM` expects."
-function _make_realized_test_outputs()
-    long_df = DataFrame(
-        "name" => fill("Comp1", length(_RO_TIMESTAMPS)),
-        "time_index" => 1:length(_RO_TIMESTAMPS),
-        "value" => _RO_VALUES,
-    )
-    return IOM.OptimizationProblemOutputs(
-        100.0,
-        _RO_TIMESTAMPS,
-        nothing,
-        _RO_UUID,
-        Dict{IOM.AuxVarKey, DataFrame}(),
-        Dict(_RO_KEY => long_df),
-        Dict{IOM.ConstraintKey, DataFrame}(),
-        Dict{IOM.ParameterKey, DataFrame}(),
-        Dict{IOM.ExpressionKey, DataFrame}(),
-        DataFrame(),
-        IOM.OptimizationContainerMetadata(),
-        "TestModel",
-        "",
-        "",
+_rz_hours(hours) = [_RZ_START + Dates.Hour(i) for i in hours]
+
+function _rz_labels()
+    return sort!(
+        String[
+            PSY.get_name(c) for c in PSY.get_components(PSY.ThermalStandard, test_rz_sys)
+        ],
     )
 end
 
-@testset "realized_timestamps is a pass-through for a single model" begin
-    outputs = _make_realized_test_outputs()
-    @test collect(realized_timestamps(outputs)) == _RO_TIMESTAMPS
+function _rz_error_message(f)
+    try
+        f()
+    catch e
+        return sprint(showerror, e)
+    end
+    return ""
 end
 
-@testset "read_realized_key_wide matches read_key_wide for a single model" begin
-    outputs = _make_realized_test_outputs()
-    expected = DataFrame(DATETIME_COL => _RO_TIMESTAMPS, "Comp1" => _RO_VALUES)
-    @test PowerAnalytics.read_key_wide(outputs, _RO_KEY) == expected
-    @test read_realized_key_wide(outputs, _RO_KEY) == expected
+"Expected wide frame of `ActivePowerVariable` for the `(execution, step)` pairs of each row."
+function _rz_expected(timestamps, cells)
+    df = DataFrame(PA.DATETIME_COL => timestamps)
+    for (c, label) in enumerate(_rz_labels())
+        df[!, label] = [
+            _fixture_value("ActivePowerVariable", e, c, h) * FIXTURE_BASE_POWER for
+            (e, h) in cells
+        ]
+    end
+    return df
 end
 
-"""
-A test-local `IS.Outputs` that reports a strict subset of its data as realized, to prove
-`realized_timestamps` and `read_realized_key_wide` dispatch on a new outputs type without any
-change to PowerAnalytics itself.
-"""
-struct _FakeRealizedOutputs <: IS.Outputs
-    data::DataFrame
-    realized::Vector{Dates.DateTime}
-end
-
-PowerAnalytics.realized_timestamps(
-    outputs::_FakeRealizedOutputs;
-    start_time::Union{Nothing, Dates.DateTime} = nothing,
-    len::Union{Int, Nothing} = nothing,
-) = outputs.realized
-
-IOM.read_variable(outputs::_FakeRealizedOutputs, key::AbstractString; kwargs...) =
-    outputs.data
-
-@testset "read_realized_key_wide restricts rows when the seam overrides realized_timestamps" begin
-    subset_timestamps = _RO_TIMESTAMPS[1:2]
-    data = DataFrame(DATETIME_COL => _RO_TIMESTAMPS, "Comp1" => [10.0, 20.0, 30.0, 40.0])
-    outputs = _FakeRealizedOutputs(data, subset_timestamps)
-
-    @test realized_timestamps(outputs) == subset_timestamps
-
-    expected = DataFrame(DATETIME_COL => subset_timestamps, "Comp1" => [10.0, 20.0])
-    key = PowerAnalytics.VariableName("ActivePowerVariable__ThermalStandard")
-    @test read_realized_key_wide(outputs, key) == expected
-end
-
-"""
-A test-local `IS.Outputs` mirroring a PowerSimulations `SimulationProblemOutputs`: its
-by-name `IOM.read_parameter` returns a `Dict{DateTime, DataFrame}` of overlapping,
-already-wide per-execution windows (2-hour interval, 4-hour horizon, hourly resolution).
-"""
-struct _FakeWindowedOutputs <: IS.Outputs
-    data::Dict{Dates.DateTime, DataFrame}
-    realized::Vector{Dates.DateTime}
-end
-
-PowerAnalytics.realized_timestamps(
-    outputs::_FakeWindowedOutputs;
-    start_time::Union{Nothing, Dates.DateTime} = nothing,
-    len::Union{Int, Nothing} = nothing,
-) = outputs.realized
-
-IOM.read_parameter(outputs::_FakeWindowedOutputs, key::AbstractString; kwargs...) =
-    outputs.data
-
-@testset "read_realized_key_wide stitches overlapping simulation windows" begin
-    t0 = Dates.DateTime(2024, 1, 1, 0)
-    t1 = Dates.DateTime(2024, 1, 1, 2)
-    window1 = DataFrame(
-        DATETIME_COL => [t0 + Dates.Hour(i) for i in 0:3],
-        "Comp1" => [1.0, 2.0, 3.0, 4.0],
+@testset "realized_timestamps gives the time axis of an emulation model" begin
+    out = load_outputs(
+        write_synthetic_outputs(mktempdir(), test_rz_sys; model_type = "emulation"),
     )
-    window2 = DataFrame(
-        DATETIME_COL => [t1 + Dates.Hour(i) for i in 0:3],
-        "Comp1" => [30.0, 40.0, 50.0, 60.0],
-    )
-    realized = [
-        t0,
-        t0 + Dates.Hour(1),
-        t1,
-        t1 + Dates.Hour(1),
-        t1 + Dates.Hour(2),
-        t1 + Dates.Hour(3),
-    ]
-    outputs = _FakeWindowedOutputs(Dict(t0 => window1, t1 => window2), realized)
+    @test PA.realized_timestamps(out) == _rz_hours(0:3)
+end
 
-    expected = DataFrame(
-        DATETIME_COL => realized,
-        "Comp1" => [1.0, 2.0, 30.0, 40.0, 50.0, 60.0],
+@testset "read_realized_key_wide matches read_key_wide for an emulation model" begin
+    out = load_outputs(
+        write_synthetic_outputs(mktempdir(), test_rz_sys; model_type = "emulation"),
     )
-    key = PowerAnalytics.ParameterName("SomeParam__ThermalStandard")
-    @test read_realized_key_wide(outputs, key) == expected
+    expected = _rz_expected(_rz_hours(0:3), [(1, h) for h in 1:4])
+    @test PA.read_key_wide(out, _RZ_KEY) == expected
+    @test PA.read_realized_key_wide(out, _RZ_KEY) == expected
+end
+
+@testset "read_realized_key_wide keeps every step of a single decision execution" begin
+    out = load_outputs(
+        write_synthetic_outputs(mktempdir(), test_rz_sys; executions = 1, horizon = 4),
+    )
+    @test PA.realized_timestamps(out) == _rz_hours(0:3)
+    @test PA.read_realized_key_wide(out, _RZ_KEY) ==
+          _rz_expected(_rz_hours(0:3), [(1, h) for h in 1:4])
+end
+
+@testset "read_realized_key_wide joins overlapping decision executions" begin
+    # Interval 2 h, horizon 4 h: keep the first two steps of each execution.
+    out = load_outputs(
+        write_synthetic_outputs(
+            mktempdir(), test_rz_sys; executions = 3, horizon = 4, interval_steps = 2,
+        ),
+    )
+    cells = [(1, 1), (1, 2), (2, 1), (2, 2), (3, 1), (3, 2)]
+    @test PA.realized_timestamps(out) == _rz_hours(0:5)
+    @test PA.read_realized_key_wide(out, _RZ_KEY) == _rz_expected(_rz_hours(0:5), cells)
+end
+
+@testset "read_realized_key_wide restricts rows to start_time and len" begin
+    out = load_outputs(
+        write_synthetic_outputs(mktempdir(), test_rz_sys; executions = 3, horizon = 4),
+    )
+    start_time = _RZ_START + Dates.Hour(1)
+    @test PA.realized_timestamps(out; start_time = start_time, len = 2) == _rz_hours(1:2)
+    @test PA.read_realized_key_wide(out, _RZ_KEY; start_time = start_time, len = 2) ==
+          _rz_expected(_rz_hours(1:2), [(1, 2), (2, 1)])
+end
+
+function _rz_replace_model!(out; axes, datasets)
+    models = IS.get_models(IS.get_document(PA.get_reader(out)))
+    m = only(models)
+    models[1] = IS.OutputsModel(;
+        name = IS.get_name(m),
+        model_type = IS.get_model_type(m),
+        source_data_uuid = IS.get_source_data_uuid(m),
+        supports_realized_values_post_calculation =
+        IS.get_supports_realized_values_post_calculation(m),
+        settings = IS.get_settings(m),
+        axes = axes,
+        datasets = datasets,
+    )
+    return
+end
+
+@testset "realized_timestamps reads the model axes, not the datasets" begin
+    out = load_outputs(
+        write_synthetic_outputs(mktempdir(), test_rz_sys; model_type = "emulation"),
+    )
+    _rz_replace_model!(
+        out; axes = IS.get_axes(PA.get_model(out)), datasets = IS.OutputDataset[],
+    )
+    @test PA.realized_timestamps(out) == _rz_hours(0:3)
+end
+
+@testset "realized_timestamps throws for a model with no time or execution axis" begin
+    out = load_outputs(
+        write_synthetic_outputs(mktempdir(), test_rz_sys; model_type = "emulation"),
+    )
+    kept = filter(
+        a -> IS.axis_name(a) != IS.axis_name(IS.TimeAxis),
+        IS.get_axes(PA.get_model(out)),
+    )
+    _rz_replace_model!(out; axes = kept, datasets = IS.OutputDataset[])
+    @test_throws ArgumentError PA.realized_timestamps(out)
+    msg = _rz_error_message(() -> PA.realized_timestamps(out))
+    @test occursin("model model has neither a time nor an execution axis", msg)
 end

@@ -29,7 +29,7 @@ A `time`, `execution`, or `horizon` axis has its kind as its name. A `component`
 
 | Value | Meaning | Base | `units` |
 |---|---|---|---|
-| `SYSTEM_BASE` | Per unit on the system base of the model | `Model.base_power` gives the power base. A kind that needs a different base gets it from the system in the artifact bundle. | `pu` |
+| `SYSTEM_BASE` | Per unit on the system base of the model | The domain convention defines the base. A kind that needs a different base gets it from the system in the artifact bundle. | `pu` |
 | `COMPONENT_BASE` | Per unit on the own base of each component of the component axis | The component record in the system bundle | `pu` |
 | `NATURAL_UNITS` | A physical unit | None | The unit. Not `pu`. |
 

@@ -15,8 +15,7 @@ cases, the user can create their own subtype that implements [`compute`](@ref).
 
 # Examples
 
-Given an `IS.Outputs` `outputs` — for example an
-`InfrastructureOptimizationModels.OptimizationProblemOutputs`:
+Given a `LoadedOutputs` `outputs` from `load_outputs`:
 ```julia
 using PowerAnalytics.Metrics
 

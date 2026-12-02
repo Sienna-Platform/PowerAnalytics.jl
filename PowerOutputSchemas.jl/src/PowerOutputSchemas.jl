@@ -140,6 +140,40 @@ function _encode(value::ModelType)
 end
 Base.string(value::ModelType) = string(value.value)
 
+@doc "    PowerConventionModelsItemSettings\n\n- `base_power`: Base power of the system, in MVA."
+Base.@kwdef struct PowerConventionModelsItemSettings
+    base_power::Float64
+    additional_properties::Dict{String,Any} = Dict{String,Any}()
+end
+_decode(::Type{PowerConventionModelsItemSettings}, value) = _decode(PowerConventionModelsItemSettings, value, true)
+function _decode(::Type{PowerConventionModelsItemSettings}, _openapi_raw, _openapi_validate::Bool)
+    _openapi_validate && _validate_schema(_SPEC, (resource = "https://openapi.invalid/schema/external-f0a70f24bc8759ab43cf.json", pointer = "/properties/models/items/properties/settings"), _openapi_raw, "decoding PowerConventionModelsItemSettings"; direction = :neutral)
+    _openapi_object = _object(_openapi_raw, "PowerConventionModelsItemSettings")
+    _openapi_field_base_power = _decode_zoned(Float64, _required(_openapi_object, "base_power", "PowerConventionModelsItemSettings"), _openapi_validate)
+    _openapi_additional_properties = Dict{String,Any}()
+    for (_openapi_key, _openapi_item) in _openapi_object
+        String(_openapi_key) in ("base_power",) && continue
+        _openapi_additional_properties[String(_openapi_key)] = _decode_zoned(Any, _openapi_item, _openapi_validate)
+    end
+    return PowerConventionModelsItemSettings(; base_power = _openapi_field_base_power, additional_properties = _openapi_additional_properties)
+end
+function _encode(_openapi_value::PowerConventionModelsItemSettings)
+    _openapi_output = JSON.Object{String,Any}()
+    _openapi_value.base_power isa Absent || (_openapi_output["base_power"] = _encode_zoned(_openapi_value.base_power))
+    for (_openapi_key, _openapi_item) in _openapi_value.additional_properties
+        haskey(_openapi_output, _openapi_key) && throw(ArgumentError("additional property conflicts with declared field: " * _openapi_key))
+        _openapi_output[_openapi_key] = _encode_zoned(_openapi_item)
+    end
+    return _validate_schema(_SPEC, (resource = "https://openapi.invalid/schema/external-f0a70f24bc8759ab43cf.json", pointer = "/properties/models/items/properties/settings"), _openapi_output, "encoding PowerConventionModelsItemSettings"; direction = :neutral)
+end
+
+function _form_fields(_openapi_value::PowerConventionModelsItemSettings)
+    _openapi_output = Pair{String,Any}[]
+    _openapi_value.base_power isa Absent || push!(_openapi_output, "base_power" => _openapi_value.base_power)
+    append!(_openapi_output, collect(_openapi_value.additional_properties))
+    return _openapi_output
+end
+
 @doc "    QuantityKind\n\nKind of a physical quantity. The list is a copy of the quantity kinds in SiennaSchemas Core/units.json."
 struct QuantityKind
     value::String
@@ -260,10 +294,10 @@ function _form_fields(_openapi_value::PowerConventionModelsItemTablesItem)
     return _openapi_output
 end
 
-@doc "    PowerConventionModelsItem\n\n- `model_type`: Kind of model that wrote the data.\n- `base_power`: Base power of the system, in MVA."
+@doc "    PowerConventionModelsItem\n\n- `model_type`: Kind of model that wrote the data."
 Base.@kwdef struct PowerConventionModelsItem
     model_type::Union{Absent,ModelType,Nothing} = ABSENT
-    base_power::Any = ABSENT
+    settings::Union{Absent,Nothing,PowerConventionModelsItemSettings} = ABSENT
     datasets::Union{Absent,Union{Nothing,Vector{PowerConventionModelsItemDatasetsItem}}} = ABSENT
     tables::Union{Absent,Union{Nothing,Vector{PowerConventionModelsItemTablesItem}}} = ABSENT
     additional_properties::Dict{String,Any} = Dict{String,Any}()
@@ -273,20 +307,20 @@ function _decode(::Type{PowerConventionModelsItem}, _openapi_raw, _openapi_valid
     _openapi_validate && _validate_schema(_SPEC, (resource = "https://openapi.invalid/schema/external-f0a70f24bc8759ab43cf.json", pointer = "/properties/models/items"), _openapi_raw, "decoding PowerConventionModelsItem"; direction = :neutral)
     _openapi_object = _object(_openapi_raw, "PowerConventionModelsItem")
     _openapi_field_model_type = haskey(_openapi_object, "model_type") ? _decode_zoned(Union{Absent,ModelType,Nothing}, _openapi_object["model_type"], _openapi_validate) : ABSENT
-    _openapi_field_base_power = haskey(_openapi_object, "base_power") ? _decode_zoned(Any, _openapi_object["base_power"], _openapi_validate) : ABSENT
+    _openapi_field_settings = haskey(_openapi_object, "settings") ? _decode_zoned(Union{Absent,Nothing,PowerConventionModelsItemSettings}, _openapi_object["settings"], _openapi_validate) : ABSENT
     _openapi_field_datasets = haskey(_openapi_object, "datasets") ? _decode_zoned(Union{Absent,Union{Nothing,Vector{PowerConventionModelsItemDatasetsItem}}}, _openapi_object["datasets"], _openapi_validate) : ABSENT
     _openapi_field_tables = haskey(_openapi_object, "tables") ? _decode_zoned(Union{Absent,Union{Nothing,Vector{PowerConventionModelsItemTablesItem}}}, _openapi_object["tables"], _openapi_validate) : ABSENT
     _openapi_additional_properties = Dict{String,Any}()
     for (_openapi_key, _openapi_item) in _openapi_object
-        String(_openapi_key) in ("model_type","base_power","datasets","tables") && continue
+        String(_openapi_key) in ("model_type","settings","datasets","tables") && continue
         _openapi_additional_properties[String(_openapi_key)] = _decode_zoned(Any, _openapi_item, _openapi_validate)
     end
-    return PowerConventionModelsItem(; model_type = _openapi_field_model_type, base_power = _openapi_field_base_power, datasets = _openapi_field_datasets, tables = _openapi_field_tables, additional_properties = _openapi_additional_properties)
+    return PowerConventionModelsItem(; model_type = _openapi_field_model_type, settings = _openapi_field_settings, datasets = _openapi_field_datasets, tables = _openapi_field_tables, additional_properties = _openapi_additional_properties)
 end
 function _encode(_openapi_value::PowerConventionModelsItem)
     _openapi_output = JSON.Object{String,Any}()
     _openapi_value.model_type isa Absent || (_openapi_output["model_type"] = _encode_zoned(_openapi_value.model_type))
-    _openapi_value.base_power isa Absent || (_openapi_output["base_power"] = _encode_zoned(_openapi_value.base_power))
+    _openapi_value.settings isa Absent || (_openapi_output["settings"] = _encode_zoned(_openapi_value.settings))
     _openapi_value.datasets isa Absent || (_openapi_output["datasets"] = _encode_zoned(_openapi_value.datasets))
     _openapi_value.tables isa Absent || (_openapi_output["tables"] = _encode_zoned(_openapi_value.tables))
     for (_openapi_key, _openapi_item) in _openapi_value.additional_properties
@@ -299,7 +333,7 @@ end
 function _form_fields(_openapi_value::PowerConventionModelsItem)
     _openapi_output = Pair{String,Any}[]
     _openapi_value.model_type isa Absent || push!(_openapi_output, "model_type" => _openapi_value.model_type)
-    _openapi_value.base_power isa Absent || push!(_openapi_output, "base_power" => _openapi_value.base_power)
+    _openapi_value.settings isa Absent || push!(_openapi_output, "settings" => _openapi_value.settings)
     _openapi_value.datasets isa Absent || push!(_openapi_output, "datasets" => _openapi_value.datasets)
     _openapi_value.tables isa Absent || push!(_openapi_output, "tables" => _openapi_value.tables)
     append!(_openapi_output, collect(_openapi_value.additional_properties))

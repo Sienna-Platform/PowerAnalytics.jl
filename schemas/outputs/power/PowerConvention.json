@@ -5,7 +5,11 @@
     "kind": { "$ref": "common.json#/$defs/Kind" },
     "models": { "items": { "properties": {
       "model_type": { "$ref": "common.json#/$defs/ModelType" },
-      "base_power": { "description": "Base power of the system, in MVA." },
+      "settings": {
+        "required": ["base_power"],
+        "properties": { "base_power": {
+          "type": "number", "exclusiveMinimum": 0,
+          "description": "Base power of the system, in MVA." } } },
       "datasets": { "items": { "properties": {
         "quantity_kind": { "$ref": "common.json#/$defs/QuantityKind" } } } },
       "tables": { "items": { "properties": { "columns": { "items": { "properties": {

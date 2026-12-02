@@ -24,10 +24,10 @@
     {
       "name": "UC",
       "model_type": "decision",
-      "system_uuid": "6f1c2a90-3b1e-4c7d-9a2f-0d5e8b7c6a11",
-      "base_power": 100.0,
+      "source_data_uuid": "6f1c2a90-3b1e-4c7d-9a2f-0d5e8b7c6a11",
       "supports_realized_values_post_calculation": true,
       "settings": {
+        "base_power": 100.0,
         "horizon": "P2D",
         "interval": "P1D",
         "resolution": "PT1H",
@@ -222,10 +222,10 @@
     {
       "name": "ED",
       "model_type": "decision",
-      "system_uuid": "6f1c2a90-3b1e-4c7d-9a2f-0d5e8b7c6a11",
-      "base_power": 100.0,
+      "source_data_uuid": "6f1c2a90-3b1e-4c7d-9a2f-0d5e8b7c6a11",
       "supports_realized_values_post_calculation": true,
       "settings": {
+        "base_power": 100.0,
         "horizon": "PT1H",
         "interval": "PT1H",
         "resolution": "PT5M",
@@ -360,10 +360,10 @@
     {
       "name": "EM",
       "model_type": "emulation",
-      "system_uuid": "6f1c2a90-3b1e-4c7d-9a2f-0d5e8b7c6a11",
-      "base_power": 100.0,
+      "source_data_uuid": "6f1c2a90-3b1e-4c7d-9a2f-0d5e8b7c6a11",
       "supports_realized_values_post_calculation": false,
       "settings": {
+        "base_power": 100.0,
         "resolution": "PT5M",
         "optimizer": "HiGHS"
       },

@@ -15,10 +15,11 @@
     {
       "name": "base_case",
       "model_type": "security_analysis",
-      "system_uuid": "6f1c2a90-3b1e-4c7d-9a2f-0d5e8b7c6a11",
-      "base_power": 100.0,
+      "source_data_uuid": "6f1c2a90-3b1e-4c7d-9a2f-0d5e8b7c6a11",
       "supports_realized_values_post_calculation": false,
-      "settings": {},
+      "settings": {
+        "base_power": 100.0
+      },
       "axes": [
         {
           "kind": "time",

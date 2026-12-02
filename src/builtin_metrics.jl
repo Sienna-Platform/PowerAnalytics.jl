@@ -79,7 +79,8 @@ import
     ..SystemTimedMetric,
     ..OutputsTimelessMetric,
     ..PSY,
-    ..IOM,
+    ..get_reader,
+    ..get_model_name,
     ..IS,
     ..Component,
     ..compute,
@@ -94,6 +95,7 @@ import
     ..VariableName,
     ..AuxVariableName,
     ..ParameterName,
+    ..ExpressionName,
     ..rebuild_selector,
     ..DataFrame,
     ..DATETIME_COL,
@@ -140,25 +142,25 @@ const ACTIVE_POWER_FORECAST_PARAMETER_KEY = ParameterName("ActivePowerTimeSeries
 "Calculate the active power of the specified `ComponentSelector`"
 const calc_active_power = make_component_metric_from_entry(
     "ActivePower",
-    IOM.ActivePowerVariable,
+    VariableName("ActivePowerVariable"),
 )
 
 "Calculate the production cost expression of the specified `ComponentSelector`"
 const calc_production_cost = make_component_metric_from_entry(
     "ProductionCost",
-    IOM.ProductionCostExpression,
+    ExpressionName("ProductionCostExpression"),
 )
 
 "Calculate the active power input to the specified (storage) `ComponentSelector`"
 const calc_active_power_in = make_component_metric_from_entry(
     "ActivePowerIn",
-    IOM.ActivePowerInVariable,
+    VariableName("ActivePowerInVariable"),
 )
 
 "Calculate the active power output of the specified (storage) `ComponentSelector`"
 const calc_active_power_out = make_component_metric_from_entry(
     "ActivePowerOut",
-    IOM.ActivePowerOutVariable,
+    VariableName("ActivePowerOutVariable"),
 )
 
 "Calculate the energy stored in the specified (storage) `ComponentSelector`"
@@ -297,7 +299,7 @@ const calc_startup_cost = ComponentTimedMetric(;
     name = "StartupCost",
     eval_fn = (
         (out::IS.Outputs, comp::Component; kwargs...) -> let
-            val = read_component_output(out, IOM.StartVariable, comp; kwargs...)
+            val = read_component_output(out, VariableName("StartVariable"), comp; kwargs...)
             start_cost = PSY.get_start_up(PSY.get_operation_cost(comp))
             get_data_vec(val) .*= start_cost
             return val
@@ -310,7 +312,7 @@ const calc_shutdown_cost = ComponentTimedMetric(;
     name = "ShutdownCost",
     eval_fn = (
         (out::IS.Outputs, comp::Component; kwargs...) -> let
-            val = read_component_output(out, IOM.StopVariable, comp; kwargs...)
+            val = read_component_output(out, VariableName("StopVariable"), comp; kwargs...)
             stop_cost = PSY.get_shut_down(PSY.get_operation_cost(comp))
             get_data_vec(val) .*= stop_cost
             return val
@@ -336,7 +338,12 @@ const calc_discharge_cycles = ComponentTimedMetric(;
     # from the maximum state of charge to zero; the algorithm given here is more rigorous.
     eval_fn = (
         (out::IS.Outputs, comp::Component; kwargs...) -> let
-            val = read_component_output(out, IOM.ActivePowerOutVariable, comp; kwargs...)
+            val = read_component_output(
+                out,
+                VariableName("ActivePowerOutVariable"),
+                comp;
+                kwargs...,
+            )
             soc_limits = PSY.get_storage_level_limits(comp)
             soc_range =
                 PSY.get_storage_capacity(comp, PSY.NU) * (soc_limits.max - soc_limits.min)
@@ -388,7 +395,12 @@ make_outputs_metric_from_sum_optimizer_stat(
     name::String,
     stats_key::String) = OutputsTimelessMetric(
     name,
-    (out::IS.Outputs) -> sum(IOM.read_optimizer_stats(out)[!, stats_key]),
+    (out::IS.Outputs) -> sum(
+        DataFrame(IS.read_table(get_reader(out), get_model_name(out), "optimizer_stats"))[
+            !,
+            stats_key,
+        ],
+    ),
 )
 
 "Sum the objective values achieved in the optimization problems"

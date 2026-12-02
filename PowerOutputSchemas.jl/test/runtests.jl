@@ -21,6 +21,10 @@ const REJECTED = [
     ("model_type outside the power list",
         doc -> first_model(doc)["model_type"] = "gas_flow"),
     ("kind outside the power list", doc -> doc["kind"] = "gas_flow"),
+    ("settings without base_power",
+        doc -> delete!(first_model(doc)["settings"], "base_power")),
+    ("settings with base_power zero",
+        doc -> first_model(doc)["settings"]["base_power"] = 0),
 ]
 
 @testset "the valid fixtures follow the power convention" begin

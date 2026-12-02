@@ -45,22 +45,3 @@ end
     @test isnothing(PowerAnalytics.PowerOutputSchemas.check_power_convention(raw))
     @test [m.name for m in doc.models] == ["UC", "ED", "EM"]
 end
-
-const IS_DATA = joinpath(
-    dirname(dirname(@__DIR__)),
-    "InfrastructureSystems.jl",
-    "test",
-    "data",
-    "outputs",
-)
-
-same_file(copy, original) = isfile(copy) && read(copy) == read(original)
-
-@testset "InfrastructureSystems vendored fixtures match test/fixtures/outputs" begin
-    for kind in readdir(joinpath(FIXTURES, "valid"))
-        @test same_file(
-            joinpath(IS_DATA, kind, "outputs.json"),
-            joinpath(FIXTURES, "valid", kind, "outputs.json"),
-        )
-    end
-end

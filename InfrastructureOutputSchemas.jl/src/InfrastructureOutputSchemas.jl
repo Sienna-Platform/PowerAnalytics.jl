@@ -650,12 +650,11 @@ function _form_fields(_openapi_value::Table)
     return _openapi_output
 end
 
-@doc "    Model\n\nOne model that wrote data to the artifact. It declares its axes once and lists the datasets and tables that use them.\n\n- `name`: Model name. It is unique in the document and names the HDF5 group of the model.\n- `model_type`: Kind of model that wrote the data. Readers dispatch on this field.\n- `system_uuid`: UUID of the system that the model ran on. It is a key of the document systems object.\n- `base_power`: Power base of the system of the model. A SYSTEM_BASE value is per unit on the system base.\n- `supports_realized_values_post_calculation`: True when a reader can join the datasets of the model across executions into one time axis. The join keeps the first interval/resolution horizon steps of each execution. A model with a time axis sets it to false.\n- `settings`: Settings that a reader needs to interpret the data. Each value is a string, a number, or a boolean.\n- `axes`: Every axis that a dataset of the model uses. Each axis has a name that its kind and fields define. Axis names are unique in the model.\n- `datasets`: Dense arrays of the model.\n- `tables`: Column sets of the model, such as optimizer statistics."
+@doc "    Model\n\nOne model that wrote data to the artifact. It declares its axes once and lists the datasets and tables that use them.\n\n- `name`: Model name. It is unique in the document and names the HDF5 group of the model.\n- `model_type`: Kind of model that wrote the data. Readers dispatch on this field.\n- `source_data_uuid`: UUID of the source data that the model ran on. It is a key of the document systems object.\n- `supports_realized_values_post_calculation`: True when a reader can join the datasets of the model across executions into one time axis. The join keeps the first interval/resolution horizon steps of each execution. A model with a time axis sets it to false.\n- `settings`: Settings that a reader needs to interpret the data. Each value is a string, a number, or a boolean.\n- `axes`: Every axis that a dataset of the model uses. Each axis has a name that its kind and fields define. Axis names are unique in the model.\n- `datasets`: Dense arrays of the model.\n- `tables`: Column sets of the model, such as optimizer statistics."
 Base.@kwdef struct Model
     name::String
     model_type::String
-    system_uuid::String
-    base_power::Float64
+    source_data_uuid::String
     supports_realized_values_post_calculation::Bool
     settings::ModelSettings
     axes::Vector{Axis}
@@ -668,23 +667,21 @@ function _decode(::Type{Model}, _openapi_raw, _openapi_validate::Bool)
     _openapi_object = _object(_openapi_raw, "Model")
     _openapi_field_name = _decode_zoned(String, _required(_openapi_object, "name", "Model"), _openapi_validate)
     _openapi_field_model_type = _decode_zoned(String, _required(_openapi_object, "model_type", "Model"), _openapi_validate)
-    _openapi_field_system_uuid = _decode_zoned(String, _required(_openapi_object, "system_uuid", "Model"), _openapi_validate)
-    _openapi_field_base_power = _decode_zoned(Float64, _required(_openapi_object, "base_power", "Model"), _openapi_validate)
+    _openapi_field_source_data_uuid = _decode_zoned(String, _required(_openapi_object, "source_data_uuid", "Model"), _openapi_validate)
     _openapi_field_supports_realized_values_post_calculation = _decode_zoned(Bool, _required(_openapi_object, "supports_realized_values_post_calculation", "Model"), _openapi_validate)
     _openapi_field_settings = _decode_zoned(ModelSettings, _required(_openapi_object, "settings", "Model"), _openapi_validate)
     _openapi_field_axes = _decode_zoned(Vector{Axis}, _required(_openapi_object, "axes", "Model"), _openapi_validate)
     _openapi_field_datasets = _decode_zoned(Vector{Dataset}, _required(_openapi_object, "datasets", "Model"), _openapi_validate)
     _openapi_field_tables = haskey(_openapi_object, "tables") ? _decode_zoned(Union{Absent,Nothing,Vector{Table}}, _openapi_object["tables"], _openapi_validate) : ABSENT
-    _openapi_unknown = setdiff(String.(collect(keys(_openapi_object))), collect(("name","model_type","system_uuid","base_power","supports_realized_values_post_calculation","settings","axes","datasets","tables")))
+    _openapi_unknown = setdiff(String.(collect(keys(_openapi_object))), collect(("name","model_type","source_data_uuid","supports_realized_values_post_calculation","settings","axes","datasets","tables")))
     !_openapi_validate || isempty(_openapi_unknown) || throw(DecodeError("unknown fields while decoding Model: " * join(_openapi_unknown, ", ")))
-    return Model(; name = _openapi_field_name, model_type = _openapi_field_model_type, system_uuid = _openapi_field_system_uuid, base_power = _openapi_field_base_power, supports_realized_values_post_calculation = _openapi_field_supports_realized_values_post_calculation, settings = _openapi_field_settings, axes = _openapi_field_axes, datasets = _openapi_field_datasets, tables = _openapi_field_tables)
+    return Model(; name = _openapi_field_name, model_type = _openapi_field_model_type, source_data_uuid = _openapi_field_source_data_uuid, supports_realized_values_post_calculation = _openapi_field_supports_realized_values_post_calculation, settings = _openapi_field_settings, axes = _openapi_field_axes, datasets = _openapi_field_datasets, tables = _openapi_field_tables)
 end
 function _encode(_openapi_value::Model)
     _openapi_output = JSON.Object{String,Any}()
     _openapi_value.name isa Absent || (_openapi_output["name"] = _encode_zoned(_openapi_value.name))
     _openapi_value.model_type isa Absent || (_openapi_output["model_type"] = _encode_zoned(_openapi_value.model_type))
-    _openapi_value.system_uuid isa Absent || (_openapi_output["system_uuid"] = _encode_zoned(_openapi_value.system_uuid))
-    _openapi_value.base_power isa Absent || (_openapi_output["base_power"] = _encode_zoned(_openapi_value.base_power))
+    _openapi_value.source_data_uuid isa Absent || (_openapi_output["source_data_uuid"] = _encode_zoned(_openapi_value.source_data_uuid))
     _openapi_value.supports_realized_values_post_calculation isa Absent || (_openapi_output["supports_realized_values_post_calculation"] = _encode_zoned(_openapi_value.supports_realized_values_post_calculation))
     _openapi_value.settings isa Absent || (_openapi_output["settings"] = _encode_zoned(_openapi_value.settings))
     _openapi_value.axes isa Absent || (_openapi_output["axes"] = _encode_zoned(_openapi_value.axes))
@@ -697,8 +694,7 @@ function _form_fields(_openapi_value::Model)
     _openapi_output = Pair{String,Any}[]
     _openapi_value.name isa Absent || push!(_openapi_output, "name" => _openapi_value.name)
     _openapi_value.model_type isa Absent || push!(_openapi_output, "model_type" => _openapi_value.model_type)
-    _openapi_value.system_uuid isa Absent || push!(_openapi_output, "system_uuid" => _openapi_value.system_uuid)
-    _openapi_value.base_power isa Absent || push!(_openapi_output, "base_power" => _openapi_value.base_power)
+    _openapi_value.source_data_uuid isa Absent || push!(_openapi_output, "source_data_uuid" => _openapi_value.source_data_uuid)
     _openapi_value.supports_realized_values_post_calculation isa Absent || push!(_openapi_output, "supports_realized_values_post_calculation" => _openapi_value.supports_realized_values_post_calculation)
     _openapi_value.settings isa Absent || push!(_openapi_output, "settings" => _openapi_value.settings)
     _openapi_value.axes isa Absent || push!(_openapi_output, "axes" => _openapi_value.axes)
