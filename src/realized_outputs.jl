@@ -1,11 +1,4 @@
 # REALIZED OUTPUTS
-"""
-Return the timestamps of the wide frames of `o`, taken from the axes of its model. A decision
-model joins its execution and horizon axes, and an emulation model gives its time axis.
-Throw `ArgumentError` when the model has neither a time nor an execution axis.
-"""
-function realized_timestamps end
-
 function _has_model_axis(o::LoadedOutputs, ::Type{T}) where {T <: IS.OutputAxis}
     return any(a -> IS.axis_name(a) == IS.axis_name(T), IS.get_axes(get_model(o)))
 end
@@ -34,6 +27,11 @@ function _model_timestamps(o::LoadedOutputs)
     return _joined_timestamps(starts, horizon, n)
 end
 
+"""
+Return the timestamps of the wide frames of `o`, taken from the axes of its model. A decision
+model joins its execution and horizon axes, and an emulation model gives its time axis.
+Throw `ArgumentError` when the model has neither a time nor an execution axis.
+"""
 function realized_timestamps(
     o::LoadedOutputs;
     start_time::Union{Nothing, DateTime} = nothing,
@@ -59,5 +57,5 @@ function read_realized_key_wide(
 )
     df = read_key_wide(outputs, key; start_time = start_time, len = len)
     realized = realized_timestamps(outputs; start_time = start_time, len = len)
-    return filter(DATETIME_COL => in(realized), df)
+    return filter(DATETIME_COL => in(Set(realized)), df)
 end

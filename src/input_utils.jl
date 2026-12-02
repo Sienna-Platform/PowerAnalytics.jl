@@ -55,10 +55,7 @@ get_name(key::AbstractNamedKey) = key.name
 _encode(key::AbstractNamedKey, ::Type{T}) where {T} =
     key.name * COMPONENT_NAME_DELIMITER * string(nameof(T))
 
-_with_name(::VariableName, encoded::String) = VariableName(encoded)
-_with_name(::AuxVariableName, encoded::String) = AuxVariableName(encoded)
-_with_name(::ParameterName, encoded::String) = ParameterName(encoded)
-_with_name(::ExpressionName, encoded::String) = ExpressionName(encoded)
+_with_name(::T, encoded::String) where {T <: AbstractNamedKey} = T(encoded)
 
 """
 The single boundary between PowerAnalytics and an outputs artifact.
@@ -72,21 +69,13 @@ function _component_key(entry::AbstractNamedKey, ::Type{T}) where {T <: Componen
     return _with_name(entry, _encode(entry, T))
 end
 
-"Build the key that fetches a `System`-keyed `entry`."
-function _system_key(entry::AbstractNamedKey)
-    return _with_name(entry, _encode(entry, PSY.System))
-end
-
-"Human-readable form of a named key, for error messages."
-_key_label(key::AbstractNamedKey) = get_name(key)
-
 "Pull `comp`'s column out of a wide output frame, erroring with context when it is absent."
 function _select_component_column(df::DataFrame, comp::Component, entry)
     name = get_name(comp)
-    if !(name in names(df))
+    if !hasproperty(df, name)
         throw(
             NoOutputError(
-                "$name is not in the outputs for $(_key_label(entry)); " *
+                "$name is not in the outputs for $(get_name(entry)); " *
                 "available columns are $(names(df))",
             ),
         )
@@ -126,22 +115,12 @@ function read_system_indexed_output(
     start_time::Union{Nothing, DateTime} = nothing,
     len::Union{Int, Nothing} = nothing,
 )
-    key = _system_key(entry)
+    key = _with_name(entry, _encode(entry, PSY.System))
     df = read_key_wide(outputs, key; start_time = start_time, len = len)
     return _select_component_column(df, comp, entry)
 end
 
 # WIDE READ OF A LoadedOutputs
-struct ExecutionRole end
-struct HorizonRole end
-struct TimeRole end
-struct ComponentRole end
-
-_role(::IS.ExecutionAxis) = ExecutionRole()
-_role(::IS.HorizonAxis) = HorizonRole()
-_role(::IS.TimeAxis) = TimeRole()
-_role(::IS.ComponentAxis) = ComponentRole()
-
 "Dataset key without a trailing delimiter when `meta` is empty."
 function _dataset_label(d::IS.OutputDataset)
     parts = [IS.get_entry_type(d), IS.get_component_type(d)]
@@ -228,39 +207,35 @@ function _joined_timestamps(starts, horizon::IS.HorizonAxis, n)
     return [starts[e] + (h - 1) * res for e in eachindex(starts) for h in 1:n]
 end
 
-# Each `_realize` returns (timestamps, matrix with one row per timestamp).
+# Each `_realize` returns (timestamps, matrix with one row per timestamp, component axis name).
+function _stack_executions(arr::AbstractArray{T, 3}, n::Int) where {T}
+    E = size(arr, 3)
+    mat = Matrix{T}(undef, n * E, size(arr, 2))
+    for e in 1:E
+        mat[((e - 1) * n + 1):(e * n), :] = view(arr, 1:n, :, e)
+    end
+    return mat
+end
+
 function _realize(
-    ::Tuple{HorizonRole, ComponentRole, ExecutionRole},
-    o, d, arr, names, axes,
+    axes::Tuple{IS.HorizonAxis, IS.ComponentAxis, IS.ExecutionAxis},
+    o, d, arr, names,
 )
     horizon, _, exec = axes
     n = _steps_per_execution(exec, horizon, o, "dataset $(_dataset_label(d))")
     starts = _stored_timestamps(o, names[3])
-    ts = _joined_timestamps(starts, horizon, n)
-    mat = vcat((arr[1:n, :, e] for e in 1:size(arr, 3))...)
-    return ts, mat
+    return _joined_timestamps(starts, horizon, n), _stack_executions(arr, n), names[2]
 end
 
-function _realize(::Tuple{ComponentRole, ExecutionRole}, o, d, arr, names, axes)
-    return _stored_timestamps(o, names[2]), permutedims(arr)
+function _realize(
+    ::Tuple{IS.ComponentAxis, Union{IS.ExecutionAxis, IS.TimeAxis}},
+    o, d, arr, names,
+)
+    return _stored_timestamps(o, names[2]), permutedims(arr), names[1]
 end
 
-function _realize(::Tuple{ComponentRole, TimeRole}, o, d, arr, names, axes)
-    return _stored_timestamps(o, names[2]), permutedims(arr)
-end
-
-function _realize(roles, o, d, arr, names, axes)
+function _realize(axes, o, d, arr, names)
     return _unsupported_layout(o, d, names)
-end
-
-function _component_axis_name(::Tuple{HorizonRole, ComponentRole, ExecutionRole}, names)
-    return names[2]
-end
-function _component_axis_name(::Tuple{ComponentRole, ExecutionRole}, names)
-    return names[1]
-end
-function _component_axis_name(::Tuple{ComponentRole, TimeRole}, names)
-    return names[1]
 end
 
 function _slice_rows(df::DataFrame, start_time, len)
@@ -282,15 +257,20 @@ function _realize_dataset(o::LoadedOutputs, d::IS.OutputDataset)
         meta = IS.get_meta(d),
     )
     axes = Tuple(IS.get_axis(get_reader(o), get_model_name(o), n) for n in names)
-    roles = map(_role, axes)
-    ts, mat = _realize(roles, o, d, arr, names, axes)
-    labels = _labels(o, d, _component_axis_name(roles, names))
-    return ts, mat, labels
+    ts, mat, component_axis = _realize(axes, o, d, arr, names)
+    return ts, mat, _labels(o, d, component_axis)
 end
 
-function _read_wide(o::LoadedOutputs, key::AbstractNamedKey, start_time, len)
-    d = _find_dataset(o, key)
-    ts, mat, labels = _realize_dataset(o, d)
+# Function barrier: `mat` is concrete here even when `_realize` is not inferred.
+function _wide_frame(
+    o::LoadedOutputs,
+    d::IS.OutputDataset,
+    ts,
+    mat::AbstractMatrix,
+    labels,
+    start_time,
+    len,
+)
     mat = to_natural_units(mat, d, get_base_power(o), get_model_name(o))
     df = DataFrame(mat, labels)
     DataFrames.insertcols!(df, 1, DATETIME_COL => ts)
@@ -307,5 +287,7 @@ function read_key_wide(
     start_time::Union{Nothing, DateTime} = nothing,
     len::Union{Int, Nothing} = nothing,
 )
-    return _read_wide(o, key, start_time, len)
+    d = _find_dataset(o, key)
+    ts, mat, labels = _realize_dataset(o, d)
+    return _wide_frame(o, d, ts, mat, labels, start_time, len)
 end

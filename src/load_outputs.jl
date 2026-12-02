@@ -76,6 +76,11 @@ function _select_model(reader::IS.OutputsReader, directory, name::AbstractString
     return IS.get_name(_find_model(reader, name))
 end
 
+function _attach(reader::IS.OutputsReader, name::String, sys::PSY.System)
+    IS.validate_components(reader, name, sys.data)
+    return LoadedOutputs(reader, name, sys)
+end
+
 """
 Open the outputs artifact in `directory`, load the system bundled with it, and check that
 every component of the model axes exists in it. Select a model
@@ -89,8 +94,7 @@ function load_outputs(directory::AbstractString; model::Union{Nothing, String} =
     uuid = IS.get_source_data_uuid(_find_model(reader, name))
     system_dir = joinpath(directory, IS.get_systems(doc)[uuid])
     sys = PSY.from_file(system_dir; time_series_read_only = true)
-    IS.validate_components(reader, name, sys.data)
-    return LoadedOutputs(reader, name, sys)
+    return _attach(reader, name, sys)
 end
 
 """
@@ -105,6 +109,5 @@ function load_outputs(
 )
     reader = _open_reader(directory)
     name = _select_model(reader, directory, model)
-    IS.validate_components(reader, name, sys.data)
-    return LoadedOutputs(reader, name, sys)
+    return _attach(reader, name, sys)
 end

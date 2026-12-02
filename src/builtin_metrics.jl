@@ -396,10 +396,10 @@ make_outputs_metric_from_sum_optimizer_stat(
     stats_key::String) = OutputsTimelessMetric(
     name,
     (out::IS.Outputs) -> sum(
-        DataFrame(IS.read_table(get_reader(out), get_model_name(out), "optimizer_stats"))[
-            !,
-            stats_key,
-        ],
+        getproperty(
+            IS.read_table(get_reader(out), get_model_name(out), "optimizer_stats"),
+            Symbol(stats_key),
+        ),
     ),
 )
 
