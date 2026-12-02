@@ -1,3 +1,7 @@
+# Dataset key, `start_time`, and `len` of one wide read.
+const _WideFrameKey =
+    Tuple{Tuple{String, String, String}, Union{Nothing, DateTime}, Union{Nothing, Int}}
+
 """
 An outputs artifact opened for reading, with the system it describes.
 Use `load_outputs` to create one.
@@ -6,6 +10,13 @@ struct LoadedOutputs <: IS.Outputs
     reader::IS.OutputsReader
     model::String
     system::PSY.System
+    # ponytail: holds every wide frame read until `o` is freed, so memory grows to the sum of
+    # the frames read. Add an eviction rule when one session reads more than memory holds.
+    wide_frames::Dict{_WideFrameKey, DataFrame}
+end
+
+function LoadedOutputs(reader::IS.OutputsReader, model::String, system::PSY.System)
+    return LoadedOutputs(reader, model, system, Dict{_WideFrameKey, DataFrame}())
 end
 
 IS.get_source_data(o::LoadedOutputs) = o.system
@@ -17,9 +28,9 @@ get_reader(o::LoadedOutputs) = o.reader
 get_model_name(o::LoadedOutputs) = o.model
 
 "Return the selected `IS.OutputsModel`."
-function get_model(o::LoadedOutputs)
-    return _find_model(get_reader(o), get_model_name(o))
-end
+get_model(o::LoadedOutputs) = IS.get_model(get_reader(o), get_model_name(o))
+
+_get_wide_frames(o::LoadedOutputs) = o.wide_frames
 
 """
 Return the base power of the selected model, in MVA. Throw `ArgumentError` when the model
@@ -34,20 +45,7 @@ function get_base_power(o::LoadedOutputs)
             ),
         )
     end
-    return Float64(settings["base_power"])
-end
-
-function _find_model(reader::IS.OutputsReader, name::AbstractString)
-    for model in IS.get_models(IS.get_document(reader))
-        if IS.get_name(model) == name
-            return model
-        end
-    end
-    throw(
-        ArgumentError(
-            "model $name is not in the artifact at $(IS.get_directory(reader))",
-        ),
-    )
+    return Float64(settings["base_power"])::Float64
 end
 
 function _open_reader(directory::AbstractString)
@@ -73,7 +71,7 @@ function _select_model(reader::IS.OutputsReader, directory, ::Nothing)
 end
 
 function _select_model(reader::IS.OutputsReader, directory, name::AbstractString)
-    return IS.get_name(_find_model(reader, name))
+    return IS.get_name(IS.get_model(reader, name))
 end
 
 function _attach(reader::IS.OutputsReader, name::String, sys::PSY.System)
@@ -91,7 +89,7 @@ function load_outputs(directory::AbstractString; model::Union{Nothing, String} =
     reader = _open_reader(directory)
     name = _select_model(reader, directory, model)
     doc = IS.get_document(reader)
-    uuid = IS.get_source_data_uuid(_find_model(reader, name))
+    uuid = IS.get_source_data_uuid(IS.get_model(reader, name))
     system_dir = joinpath(directory, IS.get_systems(doc)[uuid])
     sys = PSY.from_file(system_dir; time_series_read_only = true)
     return _attach(reader, name, sys)

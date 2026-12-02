@@ -37,8 +37,8 @@ function realized_timestamps(
     start_time::Union{Nothing, DateTime} = nothing,
     len::Union{Int, Nothing} = nothing,
 )
-    df = _slice_rows(DataFrame(DATETIME_COL => _model_timestamps(o)), start_time, len)
-    return df[!, DATETIME_COL]
+    ts = _model_timestamps(o)
+    return ts[_window(ts, start_time, len)]
 end
 
 """
@@ -55,7 +55,10 @@ function read_realized_key_wide(
     start_time::Union{Nothing, DateTime} = nothing,
     len::Union{Int, Nothing} = nothing,
 )
-    df = read_key_wide(outputs, key; start_time = start_time, len = len)
+    df = _wide_frame(outputs, _find_dataset(outputs, key), start_time, len)
     realized = realized_timestamps(outputs; start_time = start_time, len = len)
+    if df[!, DATETIME_COL] == realized
+        return copy(df)
+    end
     return filter(DATETIME_COL => in(Set(realized)), df)
 end

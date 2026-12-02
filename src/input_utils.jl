@@ -51,24 +51,6 @@ end
 
 get_name(key::AbstractNamedKey) = key.name
 
-"Compose the encoded key string the outputs store uses for a named entry."
-_encode(key::AbstractNamedKey, ::Type{T}) where {T} =
-    key.name * COMPONENT_NAME_DELIMITER * string(nameof(T))
-
-_with_name(::T, encoded::String) where {T <: AbstractNamedKey} = T(encoded)
-
-"""
-The single boundary between PowerAnalytics and an outputs artifact.
-
-Returns a wide DataFrame: a `$DATETIME_COL` column plus one column per component.
-"""
-function read_key_wide end
-
-"Build the key that fetches `entry` for a component of type `T`."
-function _component_key(entry::AbstractNamedKey, ::Type{T}) where {T <: Component}
-    return _with_name(entry, _encode(entry, T))
-end
-
 "Pull `comp`'s column out of a wide output frame, erroring with context when it is absent."
 function _select_component_column(df::DataFrame, comp::Component, entry)
     name = get_name(comp)
@@ -80,7 +62,7 @@ function _select_component_column(df::DataFrame, comp::Component, entry)
             ),
         )
     end
-    return df[!, [DATETIME_COL, name]]
+    return df[:, [DATETIME_COL, name]]
 end
 
 """
@@ -96,8 +78,7 @@ function read_component_output(
     start_time::Union{Nothing, DateTime} = nothing,
     len::Union{Int, Nothing} = nothing,
 )
-    key = _component_key(entry, typeof(comp))
-    df = read_key_wide(outputs, key; start_time = start_time, len = len)
+    df = _entry_frame(outputs, entry, typeof(comp), start_time, len)
     return _select_component_column(df, comp, entry)
 end
 
@@ -115,65 +96,44 @@ function read_system_indexed_output(
     start_time::Union{Nothing, DateTime} = nothing,
     len::Union{Int, Nothing} = nothing,
 )
-    key = _with_name(entry, _encode(entry, PSY.System))
-    df = read_key_wide(outputs, key; start_time = start_time, len = len)
+    df = _entry_frame(outputs, entry, PSY.System, start_time, len)
     return _select_component_column(df, comp, entry)
 end
 
 # WIDE READ OF A LoadedOutputs
-"Dataset key without a trailing delimiter when `meta` is empty."
-function _dataset_label(d::IS.OutputDataset)
-    parts = [IS.get_entry_type(d), IS.get_component_type(d)]
-    if !isempty(IS.get_meta(d))
-        push!(parts, IS.get_meta(d))
-    end
-    return join(parts, COMPONENT_NAME_DELIMITER)
-end
-
-function _unsupported_layout(o::LoadedOutputs, d::IS.OutputDataset, names)
-    throw(
-        ArgumentError(
-            "model $(get_model_name(o)): the wide read cannot show dataset " *
-            "$(_dataset_label(d)) with axes $(join(reverse(names), ", "))",
-        ),
-    )
+function _entry_frame(
+    o::LoadedOutputs,
+    entry::AbstractNamedKey,
+    ::Type{T},
+    start_time,
+    len,
+) where {T}
+    d = IS.get_dataset(get_model(o), get_name(entry), string(nameof(T)), "")
+    return _wide_frame(o, d, start_time, len)
 end
 
 function _find_dataset(o::LoadedOutputs, key::AbstractNamedKey)
-    parts = split(get_name(key), COMPONENT_NAME_DELIMITER)
-    if length(parts) < 2
+    datasets = IS.get_datasets(get_model(o))
+    i = findfirst(d -> IS.dataset_name(d) == get_name(key), datasets)
+    if isnothing(i)
         throw(
-            ArgumentError(
-                "model $(get_model_name(o)): key $(get_name(key)) needs the form " *
-                "<EntryType>$(COMPONENT_NAME_DELIMITER)<ComponentType>",
-            ),
+            NoOutputError("model $(get_model_name(o)) has no dataset $(get_name(key))"),
         )
     end
-    meta = join(parts[3:end], COMPONENT_NAME_DELIMITER)
-    for d in IS.get_datasets(get_model(o))
-        if IS.get_entry_type(d) == parts[1] &&
-           IS.get_component_type(d) == parts[2] &&
-           IS.get_meta(d) == meta
-            return d
-        end
-    end
-    throw(
-        NoOutputError(
-            "model $(get_model_name(o)) has no dataset $(get_name(key))",
-        ),
-    )
+    return datasets[i]
 end
 
 function _stored_timestamps(o::LoadedOutputs, name::AbstractString)
     return IS.get_timestamps(IS.read_axis_data(get_reader(o), get_model_name(o), name))
 end
 
-function _labels(o::LoadedOutputs, d, name::AbstractString)
-    labels = IS.get_labels(IS.read_axis_data(get_reader(o), get_model_name(o), name))
+function _labels(o::LoadedOutputs, d, axis::IS.ComponentAxis)
+    data = IS.read_axis_data(get_reader(o), get_model_name(o), IS.axis_name(axis))
+    labels = IS.get_labels(data)
     if size(labels, 1) != 1
         throw(
             ArgumentError(
-                "model $(get_model_name(o)): dataset $(_dataset_label(d)) has " *
+                "model $(get_model_name(o)): dataset $(IS.dataset_name(d)) has " *
                 "$(size(labels, 1)) columns per component, the wide read shows one",
             ),
         )
@@ -207,79 +167,122 @@ function _joined_timestamps(starts, horizon::IS.HorizonAxis, n)
     return [starts[e] + (h - 1) * res for e in eachindex(starts) for h in 1:n]
 end
 
-# Each `_realize` returns (timestamps, matrix with one row per timestamp, component axis name).
-function _stack_executions(arr::AbstractArray{T, 3}, n::Int) where {T}
-    E = size(arr, 3)
-    mat = Matrix{T}(undef, n * E, size(arr, 2))
-    for e in 1:E
-        mat[((e - 1) * n + 1):(e * n), :] = view(arr, 1:n, :, e)
+# Rows of the sorted `ts` at or after `start_time`, at most `len` of them.
+function _window(ts::AbstractVector{DateTime}, start_time, len)
+    first_row = _first_row(ts, start_time)
+    return first_row:_last_row(ts, first_row, len)
+end
+
+_first_row(::AbstractVector{DateTime}, ::Nothing) = 1
+_first_row(ts::AbstractVector{DateTime}, start_time::DateTime) =
+    searchsortedfirst(ts, start_time)
+_last_row(ts::AbstractVector{DateTime}, ::Int, ::Nothing) = length(ts)
+_last_row(ts::AbstractVector{DateTime}, first_row::Int, len::Int) =
+    min(first_row + len - 1, length(ts))
+
+# Executions that hold `rows` when each execution gives `n` rows. An empty window reads one
+# execution, so the read still gives the element type and the labels.
+function _execution_range(rows::UnitRange{Int}, n::Int)
+    if isempty(rows)
+        return 1:1
     end
-    return mat
+    return (div(first(rows) - 1, n) + 1):(div(last(rows) - 1, n) + 1)
 end
 
-function _realize(
-    axes::Tuple{IS.HorizonAxis, IS.ComponentAxis, IS.ExecutionAxis},
-    o, d, arr, names,
-)
-    horizon, _, exec = axes
-    n = _steps_per_execution(exec, horizon, o, "dataset $(_dataset_label(d))")
-    starts = _stored_timestamps(o, names[3])
-    return _joined_timestamps(starts, horizon, n), _stack_executions(arr, n), names[2]
-end
-
-function _realize(
-    ::Tuple{IS.ComponentAxis, Union{IS.ExecutionAxis, IS.TimeAxis}},
-    o, d, arr, names,
-)
-    return _stored_timestamps(o, names[2]), permutedims(arr), names[1]
-end
-
-function _realize(axes, o, d, arr, names)
-    return _unsupported_layout(o, d, names)
-end
-
-function _slice_rows(df::DataFrame, start_time, len)
-    if !isnothing(start_time)
-        df = filter(DATETIME_COL => >=(start_time), df)
-    end
-    if !isnothing(len)
-        df = first(df, len)
-    end
-    return df
-end
-
-function _realize_dataset(o::LoadedOutputs, d::IS.OutputDataset)
-    arr, names = IS.read_dataset(
+function _read_executions(o::LoadedOutputs, d::IS.OutputDataset, executions)
+    arr, _ = IS.read_dataset(
         get_reader(o),
         get_model_name(o),
         IS.get_entry_type(d),
         IS.get_component_type(d);
         meta = IS.get_meta(d),
+        execution = executions,
     )
-    axes = Tuple(IS.get_axis(get_reader(o), get_model_name(o), n) for n in names)
-    ts, mat, component_axis = _realize(axes, o, d, arr, names)
-    return ts, mat, _labels(o, d, component_axis)
+    return arr
 end
 
-# Function barrier: `mat` is concrete here even when `_realize` is not inferred.
-function _wide_frame(
-    o::LoadedOutputs,
-    d::IS.OutputDataset,
-    ts,
-    mat::AbstractMatrix,
-    labels,
-    start_time,
-    len,
+# One vector per component of the stacked rows `rows`; row `i` is step `(i - 1) % n + 1` of
+# execution `(i - 1) ÷ n + 1`, counted from the first execution read.
+function _stack_columns(arr::AbstractArray{T, 3}, n::Int, rows) where {T}
+    columns = [Vector{T}(undef, length(rows)) for _ in axes(arr, 2)]
+    for (c, column) in enumerate(columns), (k, i) in enumerate(rows)
+        e, h = divrem(i - 1, n)
+        column[k] = arr[h + 1, c, e + 1]
+    end
+    return columns
+end
+
+_row_columns(arr::AbstractMatrix, rows) = [arr[c, rows] for c in axes(arr, 1)]
+
+# Each `_read_layout` returns (timestamps, one vector per component, labels).
+function _read_layout(
+    axes::Tuple{IS.HorizonAxis, IS.ComponentAxis, IS.ExecutionAxis},
+    o, d, start_time, len,
 )
-    mat = to_natural_units(mat, d, get_base_power(o), get_model_name(o))
-    df = DataFrame(mat, labels)
+    horizon, component, exec = axes
+    n = _steps_per_execution(exec, horizon, o, "dataset $(IS.dataset_name(d))")
+    ts = _joined_timestamps(_stored_timestamps(o, IS.axis_name(exec)), horizon, n)
+    rows = _window(ts, start_time, len)
+    executions = _execution_range(rows, n)
+    arr = _read_executions(o, d, executions)
+    columns = _stack_columns(arr, n, rows .- (first(executions) - 1) * n)
+    return ts[rows], columns, _labels(o, d, component)
+end
+
+function _read_layout(
+    axes::Tuple{IS.ComponentAxis, IS.ExecutionAxis},
+    o, d, start_time, len,
+)
+    component, exec = axes
+    ts = _stored_timestamps(o, IS.axis_name(exec))
+    rows = _window(ts, start_time, len)
+    executions = _execution_range(rows, 1)
+    arr = _read_executions(o, d, executions)
+    columns = _row_columns(arr, rows .- (first(executions) - 1))
+    return ts[rows], columns, _labels(o, d, component)
+end
+
+function _read_layout(
+    axes::Tuple{IS.ComponentAxis, IS.TimeAxis},
+    o, d, start_time, len,
+)
+    component, time = axes
+    ts = _stored_timestamps(o, IS.axis_name(time))
+    rows = _window(ts, start_time, len)
+    arr = _read_executions(o, d, Colon())
+    return ts[rows], _row_columns(arr, rows), _labels(o, d, component)
+end
+
+function _read_layout(axes, o, d, start_time, len)
+    throw(
+        ArgumentError(
+            "model $(get_model_name(o)): the wide read cannot show dataset " *
+            "$(IS.dataset_name(d)) with axes $(join(reverse(map(IS.axis_name, axes)), ", "))",
+        ),
+    )
+end
+
+# Function barrier: `columns` is concrete here even when `_read_layout` is not inferred.
+function _build_frame(o::LoadedOutputs, d::IS.OutputDataset, ts, columns::Vector, labels)
+    _to_natural!(columns, d, get_base_power(o), get_model_name(o))
+    df = DataFrame(columns, labels; copycols = false)
     DataFrames.insertcols!(df, 1, DATETIME_COL => ts)
-    return _slice_rows(df, start_time, len)
+    return df
+end
+
+# The wide frame of `d` for the window, read once per `o`. Callers copy before a change.
+function _wide_frame(o::LoadedOutputs, d::IS.OutputDataset, start_time, len)
+    return get!(_get_wide_frames(o), (IS.dataset_key(d), start_time, len)) do
+        axes = Tuple(reverse(IS.get_dataset_axes(get_model(o), d)))
+        return _build_frame(o, d, _read_layout(axes, o, d, start_time, len)...)
+    end
 end
 
 """
 Read a named key from `o` as a wide `DataFrame`: `$DATETIME_COL` plus one column per
 component label, in natural units. Decision-model executions join into one time axis.
+`key` names the dataset as `<EntryType>$(COMPONENT_NAME_DELIMITER)<ComponentType>`, with an
+optional `$(COMPONENT_NAME_DELIMITER)<meta>`.
 """
 function read_key_wide(
     o::LoadedOutputs,
@@ -287,7 +290,5 @@ function read_key_wide(
     start_time::Union{Nothing, DateTime} = nothing,
     len::Union{Int, Nothing} = nothing,
 )
-    d = _find_dataset(o, key)
-    ts, mat, labels = _realize_dataset(o, d)
-    return _wide_frame(o, d, ts, mat, labels, start_time, len)
+    return copy(_wide_frame(o, _find_dataset(o, key), start_time, len))
 end
