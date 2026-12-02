@@ -2,8 +2,8 @@ import JSON
 import InfrastructureOutputSchemas
 
 const SCHEMAS_DIR = joinpath(dirname(@__DIR__), "schemas", "outputs", "power")
-const UNITS_JSON =
-    joinpath(dirname(dirname(@__DIR__)), "SiennaSchemas", "Core", "units.json")
+# A copy of SiennaSchemas Core/units.json (commit 7233f9b). Update it when that file changes.
+const UNITS_JSON = joinpath(@__DIR__, "fixtures", "sienna_schemas", "units.json")
 
 const SCHEMA_DOCS = Dict{String, Any}(
     f => JSON.parsefile(joinpath(SCHEMAS_DIR, f)) for
