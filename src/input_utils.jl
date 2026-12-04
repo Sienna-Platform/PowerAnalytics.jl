@@ -123,10 +123,6 @@ function _find_dataset(o::LoadedOutputs, key::AbstractNamedKey)
     return datasets[i]
 end
 
-function _stored_timestamps(o::LoadedOutputs, name::AbstractString)
-    return IS.get_timestamps(IS.read_axis_data(get_reader(o), get_model_name(o), name))
-end
-
 function _labels(o::LoadedOutputs, d, axis::IS.ComponentAxis)
     data = IS.read_axis_data(get_reader(o), get_model_name(o), IS.axis_name(axis))
     labels = IS.get_labels(data)
@@ -221,7 +217,7 @@ function _read_layout(
 )
     horizon, component, exec = axes
     n = _steps_per_execution(exec, horizon, o, "dataset $(IS.dataset_name(d))")
-    ts = _joined_timestamps(_stored_timestamps(o, IS.axis_name(exec)), horizon, n)
+    ts = _joined_timestamps(IS.axis_timestamps(exec), horizon, n)
     rows = _window(ts, start_time, len)
     executions = _execution_range(rows, n)
     arr = _read_executions(o, d, executions)
@@ -234,7 +230,7 @@ function _read_layout(
     o, d, start_time, len,
 )
     component, exec = axes
-    ts = _stored_timestamps(o, IS.axis_name(exec))
+    ts = IS.axis_timestamps(exec)
     rows = _window(ts, start_time, len)
     executions = _execution_range(rows, 1)
     arr = _read_executions(o, d, executions)
@@ -247,7 +243,7 @@ function _read_layout(
     o, d, start_time, len,
 )
     component, time = axes
-    ts = _stored_timestamps(o, IS.axis_name(time))
+    ts = IS.axis_timestamps(time)
     rows = _window(ts, start_time, len)
     arr = _read_executions(o, d, Colon())
     return ts[rows], _row_columns(arr, rows), _labels(o, d, component)

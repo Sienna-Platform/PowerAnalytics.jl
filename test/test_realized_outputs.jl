@@ -1,30 +1,12 @@
 test_rz_sys = PSB.build_system(PSB.PSITestSystems, "c_sys5")
-const _RZ_START = Dates.DateTime(2024, 1, 1)
 const _RZ_KEY = PA.VariableName("ActivePowerVariable__ThermalStandard")
 
-_rz_hours(hours) = [_RZ_START + Dates.Hour(i) for i in hours]
-
-function _rz_labels()
-    return sort!(
-        String[
-            PSY.get_name(c) for c in PSY.get_components(PSY.ThermalStandard, test_rz_sys)
-        ],
-    )
-end
-
-function _rz_error_message(f)
-    try
-        f()
-    catch e
-        return sprint(showerror, e)
-    end
-    return ""
-end
+_rz_hours(hours) = [FIXTURE_START + Dates.Hour(i) for i in hours]
 
 "Expected wide frame of `ActivePowerVariable` for the `(execution, step)` pairs of each row."
 function _rz_expected(timestamps, cells)
     df = DataFrame(PA.DATETIME_COL => timestamps)
-    for (c, label) in enumerate(_rz_labels())
+    for (c, label) in enumerate(_fixture_labels(test_rz_sys, PSY.ThermalStandard))
         df[!, label] = [
             _fixture_value("ActivePowerVariable", e, c, h) * FIXTURE_BASE_POWER for
             (e, h) in cells
@@ -74,7 +56,7 @@ end
     out = load_outputs(
         write_synthetic_outputs(mktempdir(), test_rz_sys; executions = 3, horizon = 4),
     )
-    start_time = _RZ_START + Dates.Hour(1)
+    start_time = FIXTURE_START + Dates.Hour(1)
     @test PA.realized_timestamps(out; start_time = start_time, len = 2) == _rz_hours(1:2)
     @test PA.read_realized_key_wide(out, _RZ_KEY; start_time = start_time, len = 2) ==
           _rz_expected(_rz_hours(1:2), [(1, 2), (2, 1)])
@@ -116,6 +98,6 @@ end
     )
     _rz_replace_model!(out; axes = kept, datasets = IS.OutputDataset[])
     @test_throws ArgumentError PA.realized_timestamps(out)
-    msg = _rz_error_message(() -> PA.realized_timestamps(out))
+    msg = _error_message(() -> PA.realized_timestamps(out))
     @test occursin("model model has neither a time nor an execution axis", msg)
 end

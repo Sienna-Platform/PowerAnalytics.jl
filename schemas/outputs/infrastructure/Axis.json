@@ -179,8 +179,7 @@
           "description": "Axis kind. The value \"label\" selects the LabelAxis schema."
         },
         "name": {
-          "type": "string",
-          "pattern": "^[a-z][a-z0-9_]*$",
+          "$ref": "common.json#/$defs/SnakeName",
           "not": {
             "enum": [
               "time",

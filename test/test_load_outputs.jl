@@ -1,14 +1,5 @@
 test_lo_sys = PSB.build_system(PSB.PSITestSystems, "c_sys5")
 
-function _error_message(f)
-    try
-        f()
-    catch e
-        return sprint(showerror, e)
-    end
-    return ""
-end
-
 function _count_components(sys::PSY.System)
     return length(collect(PSY.get_components(PSY.Component, sys)))
 end

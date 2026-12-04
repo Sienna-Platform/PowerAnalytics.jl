@@ -1,4 +1,4 @@
-const _CS_TIMESTAMPS = [Dates.DateTime(2024, 1, 1) + Dates.Hour(i) for i in 0:3]
+const _CS_TIMESTAMPS = [FIXTURE_START + Dates.Hour(i) for i in 0:3]
 
 "An `IOM.OptimizationProblemOutputs` for `sys`, with `sys` attached directly as `source_data`.
 Simpler than `test_load_outputs.jl`'s helper, which round-trips through serialize/reload to

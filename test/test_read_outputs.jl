@@ -1,26 +1,12 @@
 test_ro_sys = PSB.build_system(PSB.PSITestSystems, "c_sys5")
-const _RO_START = Dates.DateTime(2024, 1, 1)
-
-function _ro_error_message(f)
-    try
-        f()
-    catch e
-        return sprint(showerror, e)
-    end
-    return ""
-end
-
-function _ro_labels(T)
-    return sort!(String[PSY.get_name(c) for c in PSY.get_components(T, test_ro_sys)])
-end
 
 @testset "read_key_wide scales SU values and joins executions" begin
     out = load_outputs(write_synthetic_outputs(mktempdir(), test_ro_sys))
     df = PA.read_key_wide(out, PA.VariableName("ActivePowerVariable__ThermalStandard"))
-    labels = _ro_labels(PSY.ThermalStandard)
+    labels = _fixture_labels(test_ro_sys, PSY.ThermalStandard)
     @test names(df) == [PA.DATETIME_COL; labels]
     @test nrow(df) == 4
-    @test df[!, PA.DATETIME_COL] == [_RO_START + Dates.Hour(i) for i in 0:3]
+    @test df[!, PA.DATETIME_COL] == [FIXTURE_START + Dates.Hour(i) for i in 0:3]
     @test PA.realized_timestamps(out) == df[!, PA.DATETIME_COL]
     for (r, (e, h)) in enumerate([(1, 1), (1, 2), (2, 1), (2, 2)])
         for (c, label) in enumerate(labels)
@@ -35,7 +21,7 @@ end
     df = PA.read_key_wide(
         out, PA.ExpressionName("ProductionCostExpression__ThermalStandard"),
     )
-    label = first(_ro_labels(PSY.ThermalStandard))
+    label = first(_fixture_labels(test_ro_sys, PSY.ThermalStandard))
     @test df[1, label] == _fixture_value("ProductionCostExpression", 1, 1, 1)
 end
 
@@ -43,7 +29,7 @@ end
     out = load_outputs(write_synthetic_outputs(mktempdir(), test_ro_sys))
     key = PA.AuxVariableName("VoltageMagnitude__ACBus")
     @test_throws ArgumentError PA.read_key_wide(out, key)
-    msg = _ro_error_message(() -> PA.read_key_wide(out, key))
+    msg = _error_message(() -> PA.read_key_wide(out, key))
     @test occursin("VoltageMagnitude__ACBus of kind Voltage", msg) &&
           occursin("model model", msg)
 end
@@ -61,12 +47,12 @@ end
         PSY.ACBus,
         "",
         IS.OutputAxis[
-            IS.TimeAxis(_RO_START, Dates.Millisecond(3600000), 2),
+            IS.TimeAxis(FIXTURE_START, Dates.Millisecond(3600000), 2),
             IS.ComponentAxis([IS.ComponentAxisColumn("ACBus", true)], 1),
         ],
     )
     @test_throws ArgumentError PA.to_natural_units([1.0], odd, 100.0, "model")
-    msg = _ro_error_message(() -> PA.to_natural_units([1.0], odd, 100.0, "model"))
+    msg = _error_message(() -> PA.to_natural_units([1.0], odd, 100.0, "model"))
     @test occursin("OddVoltage__ACBus of kind Voltage", msg)
 end
 
@@ -76,7 +62,7 @@ end
     )
     key = PA.VariableName("ActivePowerVariable__ThermalStandard")
     @test_throws ArgumentError PA.read_key_wide(out, key)
-    msg = _ro_error_message(() -> PA.read_key_wide(out, key))
+    msg = _error_message(() -> PA.read_key_wide(out, key))
     @test occursin("model model", msg) && occursin("5 hours", lowercase(msg)) ||
           occursin("18000000 milliseconds", msg)
 end
@@ -85,15 +71,15 @@ end
     out = load_outputs(write_synthetic_outputs(mktempdir(), test_ro_sys; executions = 1))
     df = PA.read_key_wide(out, PA.VariableName("ActivePowerVariable__ThermalStandard"))
     @test nrow(df) == 4
-    @test df[!, PA.DATETIME_COL] == [_RO_START + Dates.Hour(i) for i in 0:3]
+    @test df[!, PA.DATETIME_COL] == [FIXTURE_START + Dates.Hour(i) for i in 0:3]
 end
 
 @testset "read_key_wide of a one-step model gives one row per execution" begin
     out = load_outputs(write_synthetic_outputs(mktempdir(), test_ro_sys; horizon = 1))
     df = PA.read_key_wide(out, PA.VariableName("ActivePowerVariable__ThermalStandard"))
     @test nrow(df) == 2
-    @test df[!, PA.DATETIME_COL] == [_RO_START, _RO_START + Dates.Hour(2)]
-    label = first(_ro_labels(PSY.ThermalStandard))
+    @test df[!, PA.DATETIME_COL] == [FIXTURE_START, FIXTURE_START + Dates.Hour(2)]
+    label = first(_fixture_labels(test_ro_sys, PSY.ThermalStandard))
     @test df[2, label] ==
           _fixture_value("ActivePowerVariable", 2, 1, 1) * FIXTURE_BASE_POWER
 end
@@ -104,9 +90,9 @@ end
     )
     df = PA.read_key_wide(out, PA.VariableName("ActivePowerVariable__ThermalStandard"))
     @test nrow(df) == 4
-    @test df[!, PA.DATETIME_COL] == [_RO_START + Dates.Hour(i) for i in 0:3]
+    @test df[!, PA.DATETIME_COL] == [FIXTURE_START + Dates.Hour(i) for i in 0:3]
     @test PA.realized_timestamps(out) == df[!, PA.DATETIME_COL]
-    label = first(_ro_labels(PSY.ThermalStandard))
+    label = first(_fixture_labels(test_ro_sys, PSY.ThermalStandard))
     @test df[3, label] ==
           _fixture_value("ActivePowerVariable", 1, 1, 3) * FIXTURE_BASE_POWER
 end
@@ -116,7 +102,7 @@ end
         write_synthetic_outputs(mktempdir(), test_ro_sys; nan_execution = 2),
     )
     df = PA.read_key_wide(out, PA.VariableName("ActivePowerVariable__ThermalStandard"))
-    label = first(_ro_labels(PSY.ThermalStandard))
+    label = first(_fixture_labels(test_ro_sys, PSY.ThermalStandard))
     @test all(isnan, df[3:4, label])
     @test !any(iszero, df[3:4, label])
     @test !any(isnan, df[1:2, label])
@@ -125,9 +111,11 @@ end
 @testset "read_key_wide filters by start_time and len" begin
     out = load_outputs(write_synthetic_outputs(mktempdir(), test_ro_sys))
     key = PA.VariableName("ActivePowerVariable__ThermalStandard")
-    df = PA.read_key_wide(out, key; start_time = _RO_START + Dates.Hour(1), len = 2)
-    @test df[!, PA.DATETIME_COL] == [_RO_START + Dates.Hour(1), _RO_START + Dates.Hour(2)]
-    @test PA.realized_timestamps(out; len = 3) == [_RO_START + Dates.Hour(i) for i in 0:2]
+    df = PA.read_key_wide(out, key; start_time = FIXTURE_START + Dates.Hour(1), len = 2)
+    @test df[!, PA.DATETIME_COL] ==
+          [FIXTURE_START + Dates.Hour(1), FIXTURE_START + Dates.Hour(2)]
+    @test PA.realized_timestamps(out; len = 3) ==
+          [FIXTURE_START + Dates.Hour(i) for i in 0:2]
 end
 
 @testset "read_component_output throws NoOutputError for a missing label" begin
@@ -141,7 +129,7 @@ end
         @test_throws NoOutputError PA.read_component_output(
             out, PA.VariableName("ActivePowerVariable"), comp,
         )
-        msg = _ro_error_message(
+        msg = _error_message(
             () -> PA.read_component_output(
                 out, PA.VariableName("ActivePowerVariable"), comp,
             ),

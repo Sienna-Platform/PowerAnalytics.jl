@@ -13,7 +13,7 @@ function _lf_values(c::Int)
         for (e, h) in [(1, 1), (1, 2), (2, 1), (2, 2)]
     ]
 end
-const _LF_TIMESTAMPS = [Dates.DateTime(2024, 1, 1) + Dates.Hour(i) for i in 0:3]
+const _LF_TIMESTAMPS = [FIXTURE_START + Dates.Hour(i) for i in 0:3]
 test_lf_values = _lf_values(1)
 
 @testset "ParameterName round-trips a component's column" begin

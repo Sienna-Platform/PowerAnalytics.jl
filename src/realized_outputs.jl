@@ -9,7 +9,7 @@ end
 
 function _model_timestamps(o::LoadedOutputs)
     if _has_model_axis(o, IS.TimeAxis)
-        return _stored_timestamps(o, IS.axis_name(IS.TimeAxis))
+        return IS.axis_timestamps(_model_axis(o, IS.TimeAxis))
     end
     if !_has_model_axis(o, IS.ExecutionAxis)
         throw(
@@ -18,13 +18,13 @@ function _model_timestamps(o::LoadedOutputs)
             ),
         )
     end
-    starts = _stored_timestamps(o, IS.axis_name(IS.ExecutionAxis))
+    exec = _model_axis(o, IS.ExecutionAxis)
     if !_has_model_axis(o, IS.HorizonAxis)
-        return starts
+        return IS.axis_timestamps(exec)
     end
     horizon = _model_axis(o, IS.HorizonAxis)
-    n = _steps_per_execution(_model_axis(o, IS.ExecutionAxis), horizon, o, "the model")
-    return _joined_timestamps(starts, horizon, n)
+    n = _steps_per_execution(exec, horizon, o, "the model")
+    return _joined_timestamps(IS.axis_timestamps(exec), horizon, n)
 end
 
 """

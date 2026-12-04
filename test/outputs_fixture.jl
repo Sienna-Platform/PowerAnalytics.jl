@@ -20,12 +20,22 @@ IS.Optimization.quantity_kind(::Type{VoltageMagnitude}) = "Voltage"
 end
 
 const FIXTURE_BASE_POWER = 100.0
+const FIXTURE_START = Dates.DateTime(2024, 1, 1)
 const FIXTURE_DATASET_OFFSETS = Dict(
     "ActivePowerVariable" => 0.0,
     "ProductionCostExpression" => 0.25,
     "VoltageMagnitude" => 0.5,
     "ActivePowerTimeSeriesParameter" => 0.75,
 )
+
+function _error_message(f)
+    try
+        f()
+    catch e
+        return sprint(showerror, e)
+    end
+    return ""
+end
 
 function _fixture_value(name::String, e::Int, c::Int, h::Int)
     return 10000.0 * e + 100.0 * c + h + FIXTURE_DATASET_OFFSETS[name]
@@ -85,7 +95,7 @@ function write_synthetic_outputs(
     with_base_power::Bool = true,
     nan_execution::Int = 0,
 )
-    start = Dates.DateTime(2024, 1, 1)
+    start = FIXTURE_START
     hour = Dates.Hour(1)
     uuid = string(PSY.get_system_uuid(sys))
     bundle = "system-$uuid"

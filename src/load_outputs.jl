@@ -45,7 +45,7 @@ function get_base_power(o::LoadedOutputs)
             ),
         )
     end
-    return Float64(settings["base_power"])::Float64
+    return Float64(settings["base_power"])
 end
 
 function _open_reader(directory::AbstractString)
@@ -58,7 +58,7 @@ function _open_reader(directory::AbstractString)
 end
 
 function _select_model(reader::IS.OutputsReader, directory, ::Nothing)
-    names = [IS.get_name(m) for m in IS.get_models(IS.get_document(reader))]
+    names = IS.list_models(reader)
     if length(names) != 1
         throw(
             ArgumentError(
