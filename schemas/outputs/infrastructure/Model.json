@@ -1,7 +1,7 @@
 {
   "$schema": "https://json-schema.org/draft/2020-12/schema",
   "type": "object",
-  "description": "One model that wrote data to the artifact. It declares its axes once and lists the datasets and tables that use them.",
+  "description": "The outputs of one model of the run, for example the UC model of a simulation. The model declares each axis once and lists the datasets and tables that use the axes.",
   "required": [
     "name",
     "model_type",
@@ -40,21 +40,30 @@
           ]
         }
       },
-      "description": "Settings that a reader needs to interpret the data. Each value is a string, a number, or a boolean."
+      "description": "Settings that a reader needs to interpret the data. Each value is a string, a number, or a boolean.",
+      "examples": [
+        {
+          "base_power": 100.0,
+          "horizon": "P2D",
+          "interval": "P1D",
+          "resolution": "PT1H",
+          "optimizer": "HiGHS"
+        }
+      ]
     },
     "axes": {
       "type": "array",
       "items": {
         "$ref": "Axis.json"
       },
-      "description": "Every axis that a dataset of the model uses. Each axis has a name that its kind and fields define. Axis names are unique in the model."
+      "description": "Axis definitions of the model: timestamps, component columns, labels, and HDF5 groups. A dataset refers to an axis only by its name, so many datasets share one definition. Axis names are unique in the model."
     },
     "datasets": {
       "type": "array",
       "items": {
         "$ref": "Dataset.json"
       },
-      "description": "Dense arrays of the model."
+      "description": "Dense arrays of the model. A dataset has one element type and one dimension for each axis that it names. For example, ActivePowerVariable over execution, ThermalStandard, and horizon."
     },
     "tables": {
       "type": "array",
@@ -62,7 +71,7 @@
       "items": {
         "$ref": "Table.json"
       },
-      "description": "Column sets of the model, such as optimizer statistics."
+      "description": "Sets of 1-D columns of the model. The columns of a table have the same length and can have different element types. For example, optimizer_stats has one row for each solve, with the columns objective_value and solve_time."
     }
   },
   "if": {

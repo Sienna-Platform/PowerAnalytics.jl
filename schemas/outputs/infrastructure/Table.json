@@ -46,11 +46,11 @@
           "description": "Column name. It is unique in the table. It is the name of one HDF5 dataset in the table group."
         },
         "dtype": {
-          "$ref": "common.json#/$defs/ColumnDtype",
+          "$ref": "common.json#/$defs/TableDtype",
           "description": "Element type of the column."
         },
         "quantity_kind": {
-          "$ref": "common.json#/$defs/TypeName",
+          "$ref": "common.json#/$defs/CamelCaseName",
           "description": "Kind of the physical quantity. The domain convention gives the permitted names."
         },
         "unit_system": {

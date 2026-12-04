@@ -14,7 +14,7 @@
       "properties": {
         "kind": {
           "const": "time",
-          "description": "Axis kind. The value is \"time\"."
+          "description": "Axis kind. The value \"time\" selects the TimeAxis schema."
         },
         "initial_timestamp": {
           "$ref": "common.json#/$defs/Timestamp",
@@ -30,7 +30,8 @@
           "description": "Number of time steps."
         },
         "group": {
-          "$ref": "common.json#/$defs/AxisGroup"
+          "$ref": "common.json#/$defs/AxisGroup",
+          "description": "HDF5 group that holds the axis data. For example, /model/axes/time."
         }
       },
       "description": "One continuous timeline. The axis name is time."
@@ -48,7 +49,7 @@
       "properties": {
         "kind": {
           "const": "execution",
-          "description": "Axis kind. The value is \"execution\"."
+          "description": "Axis kind. The value \"execution\" selects the ExecutionAxis schema."
         },
         "initial_timestamp": {
           "$ref": "common.json#/$defs/Timestamp",
@@ -64,7 +65,8 @@
           "description": "Number of solves."
         },
         "group": {
-          "$ref": "common.json#/$defs/AxisGroup"
+          "$ref": "common.json#/$defs/AxisGroup",
+          "description": "HDF5 group that holds the axis data. For example, /UC/axes/execution."
         }
       },
       "description": "The start timestamp of each solve: initial_timestamp + k*interval, for k < count. Each decision model has one, also for a single solve, where count is 1. The axis name is execution."
@@ -80,7 +82,7 @@
       "properties": {
         "kind": {
           "const": "horizon",
-          "description": "Axis kind. The value is \"horizon\"."
+          "description": "Axis kind. The value \"horizon\" selects the HorizonAxis schema."
         },
         "resolution": {
           "$ref": "common.json#/$defs/Duration",
@@ -106,7 +108,7 @@
       "properties": {
         "kind": {
           "const": "component",
-          "description": "Axis kind. The value is \"component\"."
+          "description": "Axis kind. The value \"component\" selects the ComponentAxis schema."
         },
         "columns": {
           "type": "array",
@@ -120,7 +122,7 @@
             "additionalProperties": false,
             "properties": {
               "component_type": {
-                "$ref": "common.json#/$defs/TypeName",
+                "$ref": "common.json#/$defs/CamelCaseName",
                 "description": "Component type of the column."
               },
               "has_ids": {
@@ -137,7 +139,8 @@
           "description": "Number of components."
         },
         "group": {
-          "$ref": "common.json#/$defs/AxisGroup"
+          "$ref": "common.json#/$defs/AxisGroup",
+          "description": "HDF5 group that holds the axis data. For example, /UC/axes/ThermalStandard."
         },
         "subset": {
           "type": "string",
@@ -147,7 +150,20 @@
           "description": "Optional suffix of the axis name. The axis name appends it after two underscores to the component types. It has no slash, because the axis name is one HDF5 path segment."
         }
       },
-      "description": "One entry for each component. The axis name is the component_type values of the columns, joined with two underscores. A subset adds two underscores and the subset value."
+      "description": "One entry for each component. The axis name is the component_type values of the columns, joined with two underscores. A subset adds two underscores and the subset value.",
+      "examples": [
+        {
+          "kind": "component",
+          "columns": [
+            {
+              "component_type": "ThermalStandard",
+              "has_ids": true
+            }
+          ],
+          "length": 76,
+          "group": "/UC/axes/ThermalStandard"
+        }
+      ]
     },
     "LabelAxis": {
       "type": "object",
@@ -160,7 +176,7 @@
       "properties": {
         "kind": {
           "const": "label",
-          "description": "Axis kind. The value is \"label\"."
+          "description": "Axis kind. The value \"label\" selects the LabelAxis schema."
         },
         "name": {
           "type": "string",
@@ -181,10 +197,21 @@
           "items": {
             "type": "string"
           },
-          "description": "The fixed string labels."
+          "description": "The fixed string labels, in storage order. For example, primary, secondary, and tertiary."
         }
       },
-      "description": "An axis whose entries are not components and not time. It has only fixed string labels. The axis name is the name field."
+      "description": "An axis whose entries are fixed string labels, not components and not time steps. For example, the windings of a three-winding transformer. The axis name is the value of the name property.",
+      "examples": [
+        {
+          "kind": "label",
+          "name": "winding",
+          "labels": [
+            "primary",
+            "secondary",
+            "tertiary"
+          ]
+        }
+      ]
     }
   },
   "oneOf": [

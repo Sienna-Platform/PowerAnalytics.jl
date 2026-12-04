@@ -1,7 +1,7 @@
 {
   "$schema": "https://json-schema.org/draft/2020-12/schema",
   "type": "object",
-  "description": "The outputs.json metadata document. It describes the raw model outputs that one run stored in the artifact.",
+  "description": "The outputs.json metadata document. It describes the raw model outputs that one run stored in the artifact. The artifact is the directory that holds outputs.json and the HDF5 files that the document refers to.",
   "required": [
     "schema_version",
     "kind",

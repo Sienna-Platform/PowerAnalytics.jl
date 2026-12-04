@@ -14,23 +14,20 @@
       "Column": {
         "$ref": "Table.json#/$defs/Column"
       },
-      "ColumnDtype": {
-        "$ref": "common.json#/$defs/ColumnDtype"
-      },
       "ComponentAxis": {
         "$ref": "Axis.json#/$defs/ComponentAxis"
       },
-      "Container": {
-        "$ref": "common.json#/$defs/Container"
+      "ContainerKind": {
+        "$ref": "common.json#/$defs/ContainerKind"
       },
       "Dataset": {
         "$ref": "Dataset.json"
       },
+      "DatasetDtype": {
+        "$ref": "common.json#/$defs/DatasetDtype"
+      },
       "DatasetLayout": {
         "$ref": "Dataset.json#/$defs/DatasetLayout"
-      },
-      "Dtype": {
-        "$ref": "common.json#/$defs/Dtype"
       },
       "ExecutionAxis": {
         "$ref": "Axis.json#/$defs/ExecutionAxis"
@@ -58,6 +55,9 @@
       },
       "Table": {
         "$ref": "Table.json"
+      },
+      "TableDtype": {
+        "$ref": "common.json#/$defs/TableDtype"
       },
       "TimeAxis": {
         "$ref": "Axis.json#/$defs/TimeAxis"

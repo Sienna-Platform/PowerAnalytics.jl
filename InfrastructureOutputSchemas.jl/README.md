@@ -38,4 +38,4 @@ A `time`, `execution`, or `horizon` axis has its kind as its name. A `component`
 The fields `OutputsDocument.kind`, `Model.model_type`, and `quantity_kind` are strings. The schema checks only the form of each string. The domain convention gives the permitted names.
 
 - `kind` and `model_type` use lower snake case.
-- `quantity_kind` uses the `TypeName` pattern.
+- `quantity_kind` uses the `CamelCaseName` pattern.
