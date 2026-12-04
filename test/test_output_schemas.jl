@@ -1,5 +1,6 @@
 import JSON
 import InfrastructureOutputSchemas
+import PowerOutputSchemas
 
 const SCHEMAS_DIR = joinpath(dirname(@__DIR__), "schemas", "outputs", "power")
 # A copy of SiennaSchemas Core/units.json (commit 7233f9b). Update it when that file changes.
@@ -36,12 +37,12 @@ const FIXTURES = joinpath(@__DIR__, "fixtures", "outputs")
     end
 end
 
-@testset "PowerAnalytics loads PowerOutputSchemas and the fixtures follow the power convention" begin
+@testset "the fixtures follow the power convention" begin
     raw = JSON.parsefile(joinpath(FIXTURES, "valid", "simulation", "outputs.json"))
     doc = InfrastructureOutputSchemas.decode(
         InfrastructureOutputSchemas.OutputsDocument,
         raw,
     )
-    @test isnothing(PowerAnalytics.PowerOutputSchemas.check_power_convention(raw))
+    @test isnothing(PowerOutputSchemas.check_power_convention(raw))
     @test [m.name for m in doc.models] == ["UC", "ED", "EM"]
 end

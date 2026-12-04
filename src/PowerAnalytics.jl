@@ -44,7 +44,6 @@ import InfrastructureSystems
 # pure `System`-typed forwarders and would MethodError against outputs.
 import InfrastructureSystems: get_groups, get_component, get_components
 import InteractiveUtils
-import PowerOutputSchemas
 
 # ALIASES
 const PSY = PowerSystems
