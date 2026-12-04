@@ -20,8 +20,8 @@ outputs-schemas-check:
 	mkdir $$scratch/InfrastructureOutputSchemas.jl $$scratch/PowerOutputSchemas.jl && \
 	cp -R Makefile schemas scripts $$scratch/ && \
 	$(MAKE) -C $$scratch outputs-schemas SCHEMA_DIR=$(abspath $(SCHEMA_DIR)) && \
-	diff -r $$scratch/schemas/outputs schemas/outputs && \
-	diff -r $$scratch/InfrastructureOutputSchemas.jl/src InfrastructureOutputSchemas.jl/src && \
-	diff -r $$scratch/PowerOutputSchemas.jl/src PowerOutputSchemas.jl/src; rc=$$?; rm -rf $$scratch; exit $$rc
+	diff -r -x '*.cov' $$scratch/schemas/outputs schemas/outputs && \
+	diff -r -x '*.cov' $$scratch/InfrastructureOutputSchemas.jl/src InfrastructureOutputSchemas.jl/src && \
+	diff -r -x '*.cov' $$scratch/PowerOutputSchemas.jl/src PowerOutputSchemas.jl/src; rc=$$?; rm -rf $$scratch; exit $$rc
 
 .PHONY: outputs-schemas-sync outputs-schemas-generate outputs-schemas outputs-schemas-check
