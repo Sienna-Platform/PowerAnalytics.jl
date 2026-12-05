@@ -703,11 +703,11 @@ function _form_fields(_openapi_value::Model)
     return _openapi_output
 end
 
-@doc "    ProducerInfo\n\nProvenance of the document. The writing package records it at write time.\n\n- `package`: Name of the writing package.\n- `version`: Version of the writing package.\n- `julia`: Julia version that ran the writer."
+@doc "    ProducerInfo\n\nProvenance of the document. The writing package records it at write time.\n\n- `package`: Name of the writing package.\n- `version`: Version of the writing package.\n- `runtime`: Language runtime that ran the writer, for example \"julia 1.11.4\" or \"python 3.12.1\"."
 Base.@kwdef struct ProducerInfo
     package::String
     version::String
-    julia::String
+    runtime::String
 end
 _decode(::Type{ProducerInfo}, value) = _decode(ProducerInfo, value, true)
 function _decode(::Type{ProducerInfo}, _openapi_raw, _openapi_validate::Bool)
@@ -715,16 +715,16 @@ function _decode(::Type{ProducerInfo}, _openapi_raw, _openapi_validate::Bool)
     _openapi_object = _object(_openapi_raw, "ProducerInfo")
     _openapi_field_package = _decode_zoned(String, _required(_openapi_object, "package", "ProducerInfo"), _openapi_validate)
     _openapi_field_version = _decode_zoned(String, _required(_openapi_object, "version", "ProducerInfo"), _openapi_validate)
-    _openapi_field_julia = _decode_zoned(String, _required(_openapi_object, "julia", "ProducerInfo"), _openapi_validate)
-    _openapi_unknown = setdiff(String.(collect(keys(_openapi_object))), collect(("package","version","julia")))
+    _openapi_field_runtime = _decode_zoned(String, _required(_openapi_object, "runtime", "ProducerInfo"), _openapi_validate)
+    _openapi_unknown = setdiff(String.(collect(keys(_openapi_object))), collect(("package","version","runtime")))
     !_openapi_validate || isempty(_openapi_unknown) || throw(DecodeError("unknown fields while decoding ProducerInfo: " * join(_openapi_unknown, ", ")))
-    return ProducerInfo(; package = _openapi_field_package, version = _openapi_field_version, julia = _openapi_field_julia)
+    return ProducerInfo(; package = _openapi_field_package, version = _openapi_field_version, runtime = _openapi_field_runtime)
 end
 function _encode(_openapi_value::ProducerInfo)
     _openapi_output = JSON.Object{String,Any}()
     _openapi_value.package isa Absent || (_openapi_output["package"] = _encode_zoned(_openapi_value.package))
     _openapi_value.version isa Absent || (_openapi_output["version"] = _encode_zoned(_openapi_value.version))
-    _openapi_value.julia isa Absent || (_openapi_output["julia"] = _encode_zoned(_openapi_value.julia))
+    _openapi_value.runtime isa Absent || (_openapi_output["runtime"] = _encode_zoned(_openapi_value.runtime))
     return _validate_schema(_SPEC, (resource = "https://openapi.invalid/schema/external-10bc2d90b4937a24ed6a.json", pointer = "/\$defs/ProducerInfo"), _openapi_output, "encoding ProducerInfo"; direction = :neutral)
 end
 
@@ -732,7 +732,7 @@ function _form_fields(_openapi_value::ProducerInfo)
     _openapi_output = Pair{String,Any}[]
     _openapi_value.package isa Absent || push!(_openapi_output, "package" => _openapi_value.package)
     _openapi_value.version isa Absent || push!(_openapi_output, "version" => _openapi_value.version)
-    _openapi_value.julia isa Absent || push!(_openapi_output, "julia" => _openapi_value.julia)
+    _openapi_value.runtime isa Absent || push!(_openapi_output, "runtime" => _openapi_value.runtime)
     return _openapi_output
 end
 

@@ -88,7 +88,7 @@
       "required": [
         "package",
         "version",
-        "julia"
+        "runtime"
       ],
       "additionalProperties": false,
       "properties": {
@@ -100,9 +100,9 @@
           "type": "string",
           "description": "Version of the writing package."
         },
-        "julia": {
+        "runtime": {
           "type": "string",
-          "description": "Julia version that ran the writer."
+          "description": "Language runtime that ran the writer, for example \"julia 1.11.4\" or \"python 3.12.1\"."
         }
       }
     },

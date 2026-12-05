@@ -183,7 +183,7 @@ function write_synthetic_outputs(
         axis_data[(name, IS.axis_name(load_axis))] =
             _fixture_axis_data(sys, PSY.PowerLoad, loads)
     end
-    producer = IS.ProducerInfo("PowerOperationsModels", "0.1.0", string(VERSION))
+    producer = IS.ProducerInfo("PowerOperationsModels", "0.1.0", "julia $VERSION")
     doc = IS.OutputsDocument("single", producer, Dict(uuid => bundle), doc_models)
     w = IS.open_outputs_writer(dir, doc; axis_data = axis_data)
     for name in models
