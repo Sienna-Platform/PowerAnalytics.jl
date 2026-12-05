@@ -34,6 +34,26 @@ Current facts (verify against `Project.toml`): version **1.5.0**; compat **Power
 **InfrastructureSystems 3**, julia ^1.10. These read lower than the actual 6.0/4.0 lines *on
 purpose* — no version or compat bumps until release. Aliases: `PSY`, `IS`, `IOM`.
 
+## Outputs ingestion goes through IS
+
+IS owns the outputs artifact format and its only reader and writer (`src/outputs/`). Any Sienna
+package can read the outputs of another application as its own inputs through IS, with no
+dependency on the package that wrote them. PowerAnalytics is one such consumer: it ingests
+outputs for analysis.
+
+- **The artifact** is a directory: `outputs.json` (the document), `outputs.h5` (the data), and
+  one bundled System directory per `source_data_uuid`.
+- **Read** with `IS.open_outputs_reader`, then `IS.read_dataset`, `IS.read_axis_data`,
+  `IS.read_table`, `IS.list_models`, `IS.get_axis`. **Write** with `IS.OutputsWriter`,
+  `IS.write_execution!`, `IS.finalize!`.
+- **Format:** `InfrastructureOutputSchemas` (generic, domain-neutral; IS depends on it).
+  `PowerOutputSchemas` holds the power convention (quantity kinds, `base_power`). Both are
+  generated from `schemas/outputs/` in this repo — edit the schema, then `make outputs-schemas`.
+- **Do not** parse `outputs.json` or open `outputs.h5` in a consumer. A missing read capability
+  belongs in IS `src/outputs/reader.jl`, so every consumer gets it.
+- **Do not** make a consumer depend on the producer (POM, PowerFlows, ...) to read its outputs.
+- PowerAnalytics depends on neither schema package. It reaches the format only through IS.
+
 ## Architecture & `src/` layout
 
 The legacy layer ("Old PowerAnalytics") is **gone** — `get_data.jl`, `fuel_results.jl` and
@@ -42,9 +62,9 @@ The legacy layer ("Old PowerAnalytics") is **gone** — `get_data.jl`, `fuel_res
 `no_datetime`. The metrics framework is the only layer. Do not reintroduce them.
 
 - `PowerAnalytics.jl` — module entry: exports, imports, aliases, include order, submodule `using`s.
-- `load_outputs.jl` — `load_outputs(dir)` reads a self-contained serialized outputs directory,
-  finding the System JSON beside `problem_outputs.bin`; `load_outputs(dir, sys)` attaches a
-  System you already hold.
+- `load_outputs.jl` — `load_outputs(dir; model)` opens an outputs artifact with
+  `IS.open_outputs_reader` and loads the System bundled for the model; `load_outputs(dir, sys)`
+  attaches a System you already hold. Both return `LoadedOutputs <: IS.Outputs`.
 - `input_utils.jl` — key construction, the `read_key_wide` read seam, `read_component_output`,
   `read_system_indexed_output`, `VariableName`/`AuxVariableName`/`ParameterName`, `NoOutputError`.
 - `output_utils.jl` — DataFrame column-metadata helpers, time-series/data accessors.
