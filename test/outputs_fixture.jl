@@ -202,6 +202,9 @@ function write_synthetic_outputs(
                 vals = [_fixture_value(vname, 1, c, t) for c in 1:n, t in 1:horizon]
             end
             if nan_execution > 0
+                is_decision || throw(
+                    ArgumentError("nan_execution needs a decision model, got $model_type"),
+                )
                 for e in 1:executions
                     if e != nan_execution
                         IS.write_execution!(w, name, key, _execution_slice(vals, e), e)

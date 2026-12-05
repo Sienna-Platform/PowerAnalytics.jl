@@ -139,3 +139,46 @@ end
         PSY.set_name!(test_ro_sys, comp, original)
     end
 end
+
+@testset "to_natural_units does not change its input" begin
+    dataset = IS.dataset_descriptor(
+        OutputsFixtureKeys.ActivePowerVariable,
+        PSY.ThermalStandard,
+        "",
+        IS.OutputAxis[
+            IS.TimeAxis(FIXTURE_START, Dates.Millisecond(3600000), 1),
+            IS.ComponentAxis([IS.ComponentAxisColumn("ThermalStandard", true)], 1),
+        ],
+    )
+    columns = [[1.0], [2.0]]
+    scaled = PA.to_natural_units(columns, dataset, 100.0, "model")
+    @test scaled == [[100.0], [200.0]]
+    @test columns == [[1.0], [2.0]]
+    @test PA.to_natural_units(Int[1, 2], dataset, 2.5, "model") == [2.5, 5.0]
+end
+
+@testset "read_key_wide reads NU values from a model without base_power" begin
+    dir = write_synthetic_outputs(mktempdir(), test_ro_sys; with_base_power = false)
+    out = load_outputs(dir)
+    df = PA.read_key_wide(
+        out, PA.ExpressionName("ProductionCostExpression__ThermalStandard"),
+    )
+    label = first(_fixture_labels(test_ro_sys, PSY.ThermalStandard))
+    @test df[1, label] == _fixture_value("ProductionCostExpression", 1, 1, 1)
+    @test_throws ArgumentError PA.read_key_wide(
+        out, PA.VariableName("ActivePowerVariable__ThermalStandard"),
+    )
+end
+
+@testset "_window caps a read length of typemax(Int)" begin
+    ts = [FIXTURE_START + Dates.Hour(i) for i in 0:2]
+    @test PA._window(ts, ts[2], typemax(Int)) == 2:3
+    @test isempty(PA._window(ts, ts[2], 0))
+    @test PA._window(ts, nothing, 2) == 1:2
+end
+
+@testset "write_synthetic_outputs rejects nan_execution for an emulation model" begin
+    @test_throws ArgumentError write_synthetic_outputs(
+        mktempdir(), test_ro_sys; model_type = "emulation", nan_execution = 1,
+    )
+end

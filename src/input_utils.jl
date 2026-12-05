@@ -174,7 +174,7 @@ _first_row(ts::AbstractVector{DateTime}, start_time::DateTime) =
     searchsortedfirst(ts, start_time)
 _last_row(ts::AbstractVector{DateTime}, ::Int, ::Nothing) = length(ts)
 _last_row(ts::AbstractVector{DateTime}, first_row::Int, len::Int) =
-    min(first_row + len - 1, length(ts))
+    first_row + min(len, length(ts) - first_row + 1) - 1
 
 # Executions that hold `rows` when each execution gives `n` rows. An empty window reads one
 # execution, so the read still gives the element type and the labels.
@@ -258,10 +258,16 @@ function _read_layout(axes, o, d, start_time, len)
     )
 end
 
+# Only an SU dataset needs `base_power`; the others do not require the model to hold it.
+_base_power(::IS.AbstractUnitSystem, ::LoadedOutputs) = 1.0
+_base_power(::IS.SystemBaseUnit, o::LoadedOutputs) = get_base_power(o)
+
 # Function barrier: `columns` is concrete here even when `_read_layout` is not inferred.
 function _build_frame(o::LoadedOutputs, d::IS.OutputDataset, ts, columns::Vector, labels)
-    _to_natural!(columns, d, get_base_power(o), get_model_name(o))
-    df = DataFrame(columns, labels; copycols = false)
+    natural = _to_natural(
+        columns, d, _base_power(IS.get_unit_system(d), o), get_model_name(o),
+    )
+    df = DataFrame(natural, labels; copycols = false)
     DataFrames.insertcols!(df, 1, DATETIME_COL => ts)
     return df
 end
