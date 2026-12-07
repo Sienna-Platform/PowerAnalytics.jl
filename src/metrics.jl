@@ -15,8 +15,7 @@ cases, the user can create their own subtype that implements [`compute`](@ref).
 
 # Examples
 
-Given an `IS.Outputs` `outputs` — for example an
-`InfrastructureOptimizationModels.OptimizationProblemOutputs`:
+Given a `LoadedOutputs` `outputs` from `load_outputs`:
 ```julia
 using PowerAnalytics.Metrics
 
@@ -25,9 +24,10 @@ using PowerAnalytics.Metrics
 # the rows are time:
 calc_active_power(make_selector(RenewableDispatch), outputs)
 
-# Call the built-in `Metric` `calc_system_slack_up`, which refers to the whole system so
-# doesn't need a `ComponentSelector`:
-calc_system_slack_up(outputs)
+# Call the built-in `Metric` `calc_system_slack_up` on a `ComponentSelector` for the members
+# that index the slack variable: the reference buses under a bus-balance network model, or
+# the `Area`s under an area-balance network model. There is no default selector.
+calc_system_slack_up(make_selector(Area; groupby = :all), outputs)
 ```
 """
 abstract type Metric end
