@@ -42,6 +42,8 @@ const DISABLED_TEST_FILES = [  # Can generate with ls -1 test | grep "test_.*.jl
     "test_input.jl",
     "test_metrics.jl",
     "test_result_sorting.jl",
+    # Needs a PowerOperationsModels branch that builds on IS4 and IOM main.
+    "test_pom_outputs.jl",
 ]
 
 LOG_LEVELS = Dict(

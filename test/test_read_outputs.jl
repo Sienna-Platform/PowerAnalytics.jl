@@ -36,15 +36,16 @@ end
 
 module RoOddKeys
 import InfrastructureSystems as IS
-struct OddVoltage <: IS.Optimization.VariableType end
-IS.Optimization.output_unit_system(::Type{OddVoltage}) = IS.SU
-IS.Optimization.quantity_kind(::Type{OddVoltage}) = "Voltage"
+import InfrastructureOptimizationModels as IOM
+struct OddVoltage <: IOM.VariableType end
+IOM.output_unit_system(::Type{OddVoltage}) = IS.SU
+IOM.quantity_kind(::Type{OddVoltage}) = "Voltage"
 end
 
 @testset "to_natural_units throws for an SU kind outside the table" begin
-    odd = IS.dataset_descriptor(
+    odd = IOM._dataset_descriptor(
         RoOddKeys.OddVoltage,
-        PSY.ACBus,
+        "ACBus",
         "",
         IS.OutputAxis[
             IS.TimeAxis(FIXTURE_START, Dates.Millisecond(3600000), 2),
@@ -141,9 +142,9 @@ end
 end
 
 @testset "to_natural_units does not change its input" begin
-    dataset = IS.dataset_descriptor(
+    dataset = IOM._dataset_descriptor(
         OutputsFixtureKeys.ActivePowerVariable,
-        PSY.ThermalStandard,
+        "ThermalStandard",
         "",
         IS.OutputAxis[
             IS.TimeAxis(FIXTURE_START, Dates.Millisecond(3600000), 1),
@@ -175,6 +176,40 @@ end
     @test PA._window(ts, ts[2], typemax(Int)) == 2:3
     @test isempty(PA._window(ts, ts[2], 0))
     @test PA._window(ts, nothing, 2) == 1:2
+end
+
+@testset "windows are sliced from one cached full frame per dataset" begin
+    out = load_outputs(write_synthetic_outputs(mktempdir(), test_ro_sys))
+    key = PA.VariableName("ActivePowerVariable__ThermalStandard")
+    window = PA.read_key_wide(out, key; start_time = FIXTURE_START + Dates.Hour(1), len = 2)
+    @test length(PA._get_wide_frames(out)) == 1
+    PA.read_key_wide(out, key; start_time = FIXTURE_START, len = 1)
+    @test length(PA._get_wide_frames(out)) == 1
+    @test window == PA.read_key_wide(out, key)[2:3, :]
+end
+
+@testset "_steps_per_execution throws for a zero horizon resolution" begin
+    out = load_outputs(write_synthetic_outputs(mktempdir(), test_ro_sys))
+    horizon = IS.HorizonAxis(Dates.Millisecond(0), 4)
+    for n in (1, 2)
+        exec = IS.ExecutionAxis(FIXTURE_START, Dates.Hour(2), n)
+        @test_throws ArgumentError PA._steps_per_execution(exec, horizon, out, "dataset d")
+    end
+    msg = _error_message(
+        () -> PA._steps_per_execution(
+            IS.ExecutionAxis(FIXTURE_START, Dates.Hour(2), 2), horizon, out,
+            "dataset d"),
+    )
+    @test occursin("model model", msg) && occursin("must be positive", msg)
+end
+
+@testset "the metric factories reject an entry type" begin
+    @test_throws MethodError PA.make_component_metric_from_entry(
+        "x", OutputsFixtureKeys.ActivePowerVariable,
+    )
+    @test_throws MethodError PA.make_system_indexed_metric(
+        "x", OutputsFixtureKeys.ActivePowerVariable,
+    )
 end
 
 @testset "write_synthetic_outputs rejects nan_execution for an emulation model" begin

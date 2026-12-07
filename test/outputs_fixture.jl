@@ -1,22 +1,23 @@
 module OutputsFixtureKeys
 import InfrastructureSystems as IS
+import InfrastructureOptimizationModels as IOM
 
-struct ActivePowerVariable <: IS.Optimization.VariableType end
-IS.Optimization.output_unit_system(::Type{ActivePowerVariable}) = IS.SU
-IS.Optimization.quantity_kind(::Type{ActivePowerVariable}) = "ActivePower"
+struct ActivePowerVariable <: IOM.VariableType end
+IOM.output_unit_system(::Type{ActivePowerVariable}) = IS.SU
+IOM.quantity_kind(::Type{ActivePowerVariable}) = "ActivePower"
 
-struct ProductionCostExpression <: IS.Optimization.ExpressionType end
-IS.Optimization.output_unit_system(::Type{ProductionCostExpression}) = IS.NU
-IS.Optimization.quantity_kind(::Type{ProductionCostExpression}) = "Money"
-IS.Optimization.natural_units(::Type{ProductionCostExpression}) = "\$"
+struct ProductionCostExpression <: IOM.ExpressionType end
+IOM.output_unit_system(::Type{ProductionCostExpression}) = IS.NU
+IOM.quantity_kind(::Type{ProductionCostExpression}) = "Money"
+IOM.natural_units(::Type{ProductionCostExpression}) = "\$"
 
-struct ActivePowerTimeSeriesParameter <: IS.Optimization.TimeSeriesParameter end
-IS.Optimization.output_unit_system(::Type{ActivePowerTimeSeriesParameter}) = IS.SU
-IS.Optimization.quantity_kind(::Type{ActivePowerTimeSeriesParameter}) = "ActivePower"
+struct ActivePowerTimeSeriesParameter <: IOM.TimeSeriesParameter end
+IOM.output_unit_system(::Type{ActivePowerTimeSeriesParameter}) = IS.SU
+IOM.quantity_kind(::Type{ActivePowerTimeSeriesParameter}) = "ActivePower"
 
-struct VoltageMagnitude <: IS.Optimization.AuxVariableType end
-IS.Optimization.output_unit_system(::Type{VoltageMagnitude}) = IS.CU
-IS.Optimization.quantity_kind(::Type{VoltageMagnitude}) = "Voltage"
+struct VoltageMagnitude <: IOM.AuxVariableType end
+IOM.output_unit_system(::Type{VoltageMagnitude}) = IS.CU
+IOM.quantity_kind(::Type{VoltageMagnitude}) = "Voltage"
 end
 
 const FIXTURE_BASE_POWER = 100.0
@@ -154,9 +155,9 @@ function write_synthetic_outputs(
         for (T, C, caxis, _) in key_types
             push!(
                 datasets,
-                IS.dataset_descriptor(
+                IOM._dataset_descriptor(
                     T,
-                    C,
+                    string(nameof(C)),
                     "",
                     IS.OutputAxis[lead..., caxis, tail...],
                 ),

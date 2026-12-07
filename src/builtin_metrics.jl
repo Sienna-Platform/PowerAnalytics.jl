@@ -1,11 +1,10 @@
 """
 Make a `ComponentTimedMetric` that reads one output entry per component.
 
-`entry` is either an entry type PowerAnalytics can name directly or a [`VariableName`](@ref)
-/ [`AuxVariableName`](@ref) for entries defined in packages PowerAnalytics does not depend
-on.
+`entry` is a [`VariableName`](@ref), [`AuxVariableName`](@ref), [`ParameterName`](@ref), or
+[`ExpressionName`](@ref).
 """
-make_component_metric_from_entry(name::String, entry) =
+make_component_metric_from_entry(name::String, entry::AbstractNamedKey) =
     ComponentTimedMetric(; name = name,
         eval_fn = (out::IS.Outputs, comp::Component; kwargs...) ->
             read_component_output(out, entry, comp; kwargs...))
@@ -20,7 +19,7 @@ default, because assuming `PSY.ACBus` would return silently wrong numbers under 
 `AreaBalanceNetworkModel`. The metric's `component_agg_fn` (`sum` by default) collapses the
 selected columns into the system-wide total.
 """
-make_system_indexed_metric(name::String, entry) =
+make_system_indexed_metric(name::String, entry::AbstractNamedKey) =
     ComponentTimedMetric(; name = name,
         eval_fn = (out::IS.Outputs, comp::Component; kwargs...) ->
             read_system_indexed_output(out, entry, comp; kwargs...))

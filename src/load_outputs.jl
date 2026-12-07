@@ -1,6 +1,5 @@
-# Dataset key, `start_time`, and `len` of one wide read.
-const _WideFrameKey =
-    Tuple{Tuple{String, String, String}, Union{Nothing, DateTime}, Union{Nothing, Int}}
+# Dataset key of one full wide read.
+const _WideFrameKey = Tuple{String, String, String}
 
 """
 An outputs artifact opened for reading, with the system it describes.
@@ -10,8 +9,8 @@ struct LoadedOutputs <: IS.Outputs
     reader::IS.OutputsReader
     model::String
     system::PSY.System
-    # ponytail: holds every wide frame read until `o` is freed, so memory grows to the sum of
-    # the frames read. Add an eviction rule when one session reads more than memory holds.
+    # ponytail: holds one full frame per dataset read until `o` is freed. Add an eviction rule
+    # when one session reads more datasets than memory holds.
     wide_frames::Dict{_WideFrameKey, DataFrame}
 end
 

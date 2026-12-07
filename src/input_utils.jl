@@ -141,6 +141,14 @@ end
 function _steps_per_execution(exec::IS.ExecutionAxis, horizon::IS.HorizonAxis, o, what)
     interval = IS.get_interval(exec)
     resolution = IS.get_resolution(horizon)
+    if resolution <= zero(resolution)
+        throw(
+            ArgumentError(
+                "model $(get_model_name(o)): $what has a horizon resolution of " *
+                "$resolution. The resolution must be positive",
+            ),
+        )
+    end
     if IS.axis_length(exec) == 1
         return IS.axis_length(horizon)
     end
@@ -272,12 +280,21 @@ function _build_frame(o::LoadedOutputs, d::IS.OutputDataset, ts, columns::Vector
     return df
 end
 
-# The wide frame of `d` for the window, read once per `o`. Callers copy before a change.
+function _read_frame(o::LoadedOutputs, d::IS.OutputDataset, start_time, len)
+    axes = Tuple(reverse(IS.get_dataset_axes(get_model(o), d)))
+    return _build_frame(o, d, _read_layout(axes, o, d, start_time, len)...)
+end
+
+# The full wide frame of `d`, read once per `o`. Callers copy before a change.
+function _wide_frame(o::LoadedOutputs, d::IS.OutputDataset, ::Nothing, ::Nothing)
+    return get!(() -> _read_frame(o, d, nothing, nothing), _get_wide_frames(o),
+        IS.dataset_key(d))
+end
+
+# A window is sliced from the cached full frame, so the cache holds one frame per dataset.
 function _wide_frame(o::LoadedOutputs, d::IS.OutputDataset, start_time, len)
-    return get!(_get_wide_frames(o), (IS.dataset_key(d), start_time, len)) do
-        axes = Tuple(reverse(IS.get_dataset_axes(get_model(o), d)))
-        return _build_frame(o, d, _read_layout(axes, o, d, start_time, len)...)
-    end
+    full = _wide_frame(o, d, nothing, nothing)
+    return full[_window(full[!, DATETIME_COL], start_time, len), :]
 end
 
 """
