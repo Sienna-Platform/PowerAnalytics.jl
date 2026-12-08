@@ -24,15 +24,14 @@ function _rts_template(network::POM.NetworkModel)
     return template
 end
 
-# Solve `sys`; return the model (for its output dir) and the loaded outputs.
-# Attach `sys` instead of reading the bundled copy: the bundle read fails
-# on a system with supplemental attributes (read-only store).
+# Solve `sys`; return the model (for its output dir) and the outputs loaded with the
+# bundled system.
 function _solve_rts(sys::PSY.System, network::POM.NetworkModel)
     model = POM.DecisionModel(_rts_template(network), sys;
         optimizer = HiGHS.Optimizer, horizon = Dates.Hour(24))
     @test POM.build!(model; output_dir = mktempdir()) == IOM.ModelBuildStatus.BUILT
     @test POM.solve!(model) == IOM.RunStatus.SUCCESSFULLY_FINALIZED
-    return model, load_outputs(IOM.get_output_dir(model), sys)
+    return model, load_outputs(IOM.get_output_dir(model))
 end
 
 _test_rating(br::PSY.ACTransmission) = PSY.get_rating(br, PSY.MVA)
