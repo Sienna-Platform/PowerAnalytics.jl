@@ -66,6 +66,54 @@
       "unit_system": "NATURAL_UNITS",
       "units": "1",
       "component_type": "ACBus"
+    },
+    "PowerFlowReactivePowerInjection": {
+      "quantity_kind": "ReactivePower",
+      "unit_system": "SYSTEM_BASE",
+      "units": "pu",
+      "component_type": "ACBus"
+    },
+    "PowerFlowActivePowerWithdrawal": {
+      "quantity_kind": "ActivePower",
+      "unit_system": "SYSTEM_BASE",
+      "units": "pu",
+      "component_type": "ACBus"
+    },
+    "PowerFlowReactivePowerWithdrawal": {
+      "quantity_kind": "ReactivePower",
+      "unit_system": "SYSTEM_BASE",
+      "units": "pu",
+      "component_type": "ACBus"
+    },
+    "PowerFlowActivePowerConstantCurrentWithdrawal": {
+      "quantity_kind": "ActivePower",
+      "unit_system": "SYSTEM_BASE",
+      "units": "pu",
+      "component_type": "ACBus"
+    },
+    "PowerFlowReactivePowerConstantCurrentWithdrawal": {
+      "quantity_kind": "ReactivePower",
+      "unit_system": "SYSTEM_BASE",
+      "units": "pu",
+      "component_type": "ACBus"
+    },
+    "PowerFlowActivePowerConstantImpedanceWithdrawal": {
+      "quantity_kind": "ActivePower",
+      "unit_system": "SYSTEM_BASE",
+      "units": "pu",
+      "component_type": "ACBus"
+    },
+    "PowerFlowReactivePowerConstantImpedanceWithdrawal": {
+      "quantity_kind": "ReactivePower",
+      "unit_system": "SYSTEM_BASE",
+      "units": "pu",
+      "component_type": "ACBus"
+    },
+    "PowerFlowHVDCNetPower": {
+      "quantity_kind": "ActivePower",
+      "unit_system": "SYSTEM_BASE",
+      "units": "pu",
+      "component_type": "ACBus"
     }
   }
 }
