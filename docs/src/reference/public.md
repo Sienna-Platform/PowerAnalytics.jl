@@ -124,6 +124,14 @@ Private = false
 Filter = t -> !(t in [compute_all, rebuild_metric, compose_metrics, compute, unweighted_sum, weighted_mean, metric_selector_to_string])
 ```
 
+## Network Flows
+
+```@autodocs
+Modules = [PowerAnalytics]
+Pages = ["network_flows.jl"]
+Private = false
+```
+
 ## Miscellaneous
 
 ```@docs

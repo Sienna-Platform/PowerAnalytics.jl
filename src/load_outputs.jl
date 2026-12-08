@@ -91,7 +91,10 @@ function load_outputs(directory::AbstractString; model::Union{Nothing, String} =
     uuid = IS.get_source_data_uuid(IS.get_model(reader, name))
     system_dir = joinpath(directory, IS.get_systems(doc)[uuid])
     sys = PSY.from_file(system_dir; time_series_read_only = true)
-    return _attach(reader, name, sys)
+    loaded = _attach(reader, name, sys)
+    # from_file mints a new UUID; the factor data and the document name the source UUID.
+    PSY.set_system_uuid!(sys, Base.UUID(uuid))
+    return loaded
 end
 
 """

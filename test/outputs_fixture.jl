@@ -18,6 +18,11 @@ IOM.quantity_kind(::Type{ActivePowerTimeSeriesParameter}) = "ActivePower"
 struct VoltageMagnitude <: IOM.AuxVariableType end
 IOM.output_unit_system(::Type{VoltageMagnitude}) = IS.CU
 IOM.quantity_kind(::Type{VoltageMagnitude}) = "Voltage"
+
+struct PhaseShifterAngle <: IOM.VariableType end
+IOM.output_unit_system(::Type{PhaseShifterAngle}) = IS.NU
+IOM.quantity_kind(::Type{PhaseShifterAngle}) = "Angle"
+IOM.natural_units(::Type{PhaseShifterAngle}) = "rad"
 end
 
 const FIXTURE_BASE_POWER = 100.0
@@ -27,6 +32,7 @@ const FIXTURE_DATASET_OFFSETS = Dict(
     "ProductionCostExpression" => 0.25,
     "VoltageMagnitude" => 0.5,
     "ActivePowerTimeSeriesParameter" => 0.75,
+    "PhaseShifterAngle" => 0.0,
 )
 
 function _error_message(f)
@@ -57,7 +63,8 @@ end
 
 """
     write_synthetic_outputs(dir, sys; model_type = "decision", executions = 2, horizon = 4,
-        interval_steps = 2, status = :success, models = ["model"]) -> dir
+        interval_steps = 2, status = :success, models = ["model"], settings = Dict(),
+        with_phase_shifter_angle = false, attachments = []) -> dir
 
 Write a small outputs artifact for `sys` into `dir`, and the bundle of `sys` beside it.
 Every model holds the datasets `ActivePowerVariable` and `ProductionCostExpression` on
@@ -77,6 +84,11 @@ of the label, `h` the horizon or time step (1-based). The offset is 0.0 for
 0.75 for `ActivePowerTimeSeriesParameter`. The system must hold at least one `PowerLoad`.
 For emulation `e` is 1. Table values: `execution = 1:executions`, `objective = 1000.0 * e`.
 
+`settings` is merged into the settings of each model after `base_power`.
+`with_phase_shifter_angle = true` adds a `PhaseShifterAngle` dataset (NU, `Angle`) on the
+`ACBus` axis. `attachments` is declared in each model; the writer writes each one as an
+empty group.
+
 `with_base_power = false` leaves `base_power` out of the settings. `nan_execution = e` writes every
 execution but `e` and leaves the document RUNNING, so execution `e` reads back as the HDF5
 fill value (`NaN`).
@@ -95,6 +107,9 @@ function write_synthetic_outputs(
     models::Vector{String} = ["model"],
     with_base_power::Bool = true,
     nan_execution::Int = 0,
+    settings::Dict{String, Any} = Dict{String, Any}(),
+    with_phase_shifter_angle::Bool = false,
+    attachments::Vector{IS.OutputsAttachment} = IS.OutputsAttachment[],
 )
     start = FIXTURE_START
     hour = Dates.Hour(1)
@@ -144,6 +159,9 @@ function write_synthetic_outputs(
             loads,
         ),
     ]
+    if with_phase_shifter_angle
+        push!(key_types, (OutputsFixtureKeys.PhaseShifterAngle, PSY.ACBus, bus_axis, buses))
+    end
     table = IS.OutputTable(
         "optimizer_stats", n_exec,
         [IS.OutputColumn("execution", "i64"), IS.OutputColumn("objective", "f64")],
@@ -163,16 +181,18 @@ function write_synthetic_outputs(
                 ),
             )
         end
-        settings = Dict{String, Any}()
+        model_settings = Dict{String, Any}()
         if with_base_power
-            settings["base_power"] = FIXTURE_BASE_POWER
+            model_settings["base_power"] = FIXTURE_BASE_POWER
         end
+        merge!(model_settings, settings)
         push!(
             doc_models,
             IS.OutputsModel(;
                 name = name, model_type = model_type, source_data_uuid = uuid,
                 supports_realized_values_post_calculation = false,
-                settings = settings,
+                settings = model_settings,
+                attachments = attachments,
                 axes = IS.OutputAxis[lead..., thermal_axis, bus_axis, load_axis, tail...],
                 datasets = datasets, tables = [table],
             ),
@@ -219,6 +239,9 @@ function write_synthetic_outputs(
             w, name, "optimizer_stats",
             (execution = collect(1:n_exec), objective = [1000.0 * e for e in 1:n_exec]),
         )
+        for attachment in attachments
+            IS.write_attachment!(Returns(nothing), w, name, IS.get_name(attachment))
+        end
     end
     PSY.to_file(sys, joinpath(dir, bundle))
     if nan_execution > 0
