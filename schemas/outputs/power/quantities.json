@@ -114,6 +114,30 @@
       "unit_system": "SYSTEM_BASE",
       "units": "pu",
       "component_type": "ACBus"
+    },
+    "PowerFlowLCCRectifierTap": {
+      "quantity_kind": "Dimensionless",
+      "unit_system": "NATURAL_UNITS",
+      "units": "1",
+      "component_type": "TwoTerminalLCCLine"
+    },
+    "PowerFlowLCCInverterTap": {
+      "quantity_kind": "Dimensionless",
+      "unit_system": "NATURAL_UNITS",
+      "units": "1",
+      "component_type": "TwoTerminalLCCLine"
+    },
+    "PowerFlowLCCRectifierThyristorAngle": {
+      "quantity_kind": "Angle",
+      "unit_system": "NATURAL_UNITS",
+      "units": "rad",
+      "component_type": "TwoTerminalLCCLine"
+    },
+    "PowerFlowLCCInverterThyristorAngle": {
+      "quantity_kind": "Angle",
+      "unit_system": "NATURAL_UNITS",
+      "units": "rad",
+      "component_type": "TwoTerminalLCCLine"
     }
   }
 }
