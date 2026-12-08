@@ -81,7 +81,9 @@ function _check_system_uuid(factor_uuid::Base.UUID, expected::Base.UUID, model_n
         throw(
             ArgumentError(
                 "model $model_name: the factor data was built for system $factor_uuid, " *
-                "but the system is $expected",
+                "but the system is $expected. Load the bundled system with " *
+                "load_outputs(dir), or call PSY.set_system_uuid!(sys, $factor_uuid) " *
+                "on a system known to be the same.",
             ),
         )
     end
@@ -216,6 +218,44 @@ function _leaf_labels(
     return labels
 end
 
+function _factor_labels(o::LoadedOutputs, factors::PMC.BranchFactors)
+    return _leaf_labels(
+        PMC.get_branch_ids(factors),
+        PMC.get_branch_windings(factors),
+        _branch_by_id(IS.get_source_data(o)),
+        get_model_name(o),
+    )
+end
+
+function _bus_list(numbers::Vector{Int})
+    shown = join(first(numbers, 10), ", ")
+    if length(numbers) > 10
+        shown *= ", ... ($(length(numbers)) in all)"
+    end
+    return "[" * shown * "]"
+end
+
+function _check_bus_axis(
+    factors::PMC.BranchFactors,
+    bus_numbers::Vector{Int},
+    model::String,
+    dataset::String,
+)
+    axis = Set(PMC.get_bus_axis(factors))
+    present = Set(bus_numbers)
+    if present != axis
+        throw(
+            ArgumentError(
+                "model $model: the buses of dataset $dataset differ from the bus axis of " *
+                "the factor data. Missing from the dataset: " *
+                "$(_bus_list(sort!(collect(setdiff(axis, present))))). " *
+                "Not on the bus axis: $(_bus_list(sort!(collect(setdiff(present, axis))))).",
+            ),
+        )
+    end
+    return
+end
+
 function _compute_branch_flow_frame(o::LoadedOutputs)
     factors = load_network_factors(o)
     sys = IS.get_source_data(o)
@@ -223,15 +263,11 @@ function _compute_branch_flow_frame(o::LoadedOutputs)
     q = _entry_frame(o, ExpressionName("ActivePowerBalance"), PSY.ACBus, nothing, nothing)
     bus_labels = [l for l in names(q) if l != DATETIME_COL]
     bus_numbers = [_bus_number(sys, l, dataset) for l in bus_labels]
+    _check_bus_axis(factors, bus_numbers, get_model_name(o), dataset)
     base = get_base_power(o)
     injections = permutedims(Matrix{Float64}(q[!, bus_labels])) ./ base
     flows = PMC.branch_flows(factors, bus_numbers, injections) .* base
-    labels = _leaf_labels(
-        PMC.get_branch_ids(factors),
-        PMC.get_branch_windings(factors),
-        _branch_by_id(sys),
-        get_model_name(o),
-    )
+    labels = _factor_labels(o, factors)
     df = DataFrame(permutedims(flows), labels; copycols = false)
     DataFrames.insertcols!(df, 1, DATETIME_COL => q[!, DATETIME_COL])
     return df
@@ -351,11 +387,12 @@ the reduction that removed it (`"RADIAL"`, `"ZERO_IMPEDANCE"`, `"WARD"`, or
 `"NOT_IN_NETWORK"`; `""` for a computed branch). A three-winding transformer has one row per
 winding, named `<name>__winding_<k>`.
 
-Throw `ArgumentError` when the model has no network factors (see [`load_network_factors`](@ref)).
+The function reads the factors and reductions of the model only; it does not read any dataset.
+It throws `ArgumentError` when the model has no network factors (see
+[`load_network_factors`](@ref)).
 """
 function network_flow_coverage(o::LoadedOutputs)
-    frame = _branch_flow_frame(o)
-    labels = Set{String}(names(frame))
+    labels = Set{String}(_factor_labels(o, load_network_factors(o)))
     table = _read_reduction_table(o)
     rows = Tuple{String, String, String, String}[]
     for comp in PSY.get_components(PSY.ACTransmission, IS.get_source_data(o))

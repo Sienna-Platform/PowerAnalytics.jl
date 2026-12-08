@@ -132,3 +132,40 @@ end
     ]
     @test_throws ArgumentError PA._coverage_rows(Set{String}(), table, xfmr)
 end
+
+@testset "load_network_factors refuses a system with another UUID" begin
+    sys = PSB.build_system(PSB.PSITestSystems, "c_sys5")
+    template = POM.PowerOperationsProblemTemplate(POM.NetworkModel(POM.PTDFNetworkModel))
+    POM.set_device_model!(template, PSY.ThermalStandard, POM.ThermalBasicDispatch)
+    POM.set_device_model!(template, PSY.PowerLoad, POM.StaticPowerLoad)
+    POM.set_device_model!(template, PSY.Line, POM.StaticBranch)
+    model = POM.DecisionModel(
+        template, sys; optimizer = HiGHS.Optimizer, horizon = Dates.Hour(24))
+    @test POM.build!(model; output_dir = mktempdir()) == IOM.ModelBuildStatus.BUILT
+    @test POM.solve!(model) == IOM.RunStatus.SUCCESSFULLY_FINALIZED
+    dir = IOM.get_output_dir(model)
+
+    other = deepcopy(sys)
+    PSY.assign_new_uuid!(other)
+    @test PSY.get_system_uuid(other) != PSY.get_system_uuid(sys)
+    out = load_outputs(dir, other)
+    msg = _error_message(() -> load_network_factors(out))
+    @test_throws ArgumentError load_network_factors(out)
+    @test occursin(string(PSY.get_system_uuid(other)), msg)
+    @test occursin(string(PSY.get_system_uuid(sys)), msg)
+    @test occursin("load_outputs(dir)", msg)
+
+    out = load_outputs(dir)
+    factors = load_network_factors(out)
+    bus_numbers = collect(PA.PMC.get_bus_axis(factors))
+    PA._check_bus_axis(factors, bus_numbers, "m", "ds")
+    err = _error_message(() -> PA._check_bus_axis(factors, bus_numbers[2:end], "m", "ds"))
+    @test occursin("Missing from the dataset: [$(bus_numbers[1])]", err)
+    @test_throws ArgumentError PA._check_bus_axis(
+        factors, [bus_numbers; 9999], "m", "ds")
+    @test occursin(
+        "[9999]",
+        _error_message(
+            () -> PA._check_bus_axis(factors, [bus_numbers; 9999], "m", "ds")),
+    )
+end
