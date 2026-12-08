@@ -217,3 +217,42 @@ end
         mktempdir(), test_ro_sys; model_type = "emulation", nan_execution = 1,
     )
 end
+
+@testset "read_component_output throws NoOutputError for a missing dataset" begin
+    out = load_outputs(write_synthetic_outputs(mktempdir(), test_ro_sys))
+    thermal = first(PSY.get_components(PSY.ThermalStandard, test_ro_sys))
+    bus = first(PSY.get_components(PSY.ACBus, test_ro_sys))
+    read_thermal =
+        () -> PA.read_component_output(out, PA.VariableName("StartVariable"), thermal)
+    @test_throws NoOutputError read_thermal()
+    @test occursin("StartVariable__ThermalStandard", _error_message(read_thermal))
+    read_slack =
+        () -> PA.read_system_indexed_output(
+            out, PA.VariableName("SystemBalanceSlackUp"), bus,
+        )
+    @test_throws NoOutputError read_slack()
+    @test occursin("SystemBalanceSlackUp__System", _error_message(read_slack))
+end
+
+@testset "new metrics read their own dataset" begin
+    out = load_outputs(write_synthetic_outputs(mktempdir(), test_ro_sys))
+    thermal = first(PSY.get_components(PSY.ThermalStandard, test_ro_sys))
+    bus = first(PSY.get_components(PSY.ACBus, test_ro_sys))
+    cases = [
+        (PA.Metrics.calc_system_slack_down, bus, "SystemBalanceSlackDown__System"),
+        (
+            PA.Metrics.calc_active_power_in_forecast, thermal,
+            "ActivePowerInTimeSeriesParameter__ThermalStandard",
+        ),
+        (
+            PA.Metrics.calc_active_power_out_forecast, thermal,
+            "ActivePowerOutTimeSeriesParameter__ThermalStandard",
+        ),
+        (PA.Metrics.calc_power_output, thermal, "PowerOutput__ThermalStandard"),
+    ]
+    for (metric, comp, dataset_name) in cases
+        run = () -> metric(make_selector(comp), out)
+        @test_throws NoOutputError run()
+        @test occursin(dataset_name, _error_message(run))
+    end
+end
