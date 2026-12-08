@@ -34,6 +34,13 @@ function drop_axis!(model, kind)
     return nothing
 end
 
+function add_attachment!(model)
+    model["attachments"] = [
+        JSON.Object("name" => "factors", "format" => "gas_network_data", "format_version" => 1),
+    ]
+    return model["attachments"][1]
+end
+
 # Each row: testset name, base fixture kind, function that breaks exactly one rule.
 const REJECTED = [
     (
@@ -281,6 +288,46 @@ const REJECTED = [
         doc -> find_model(doc, "model")["name"] = "a/b",
     ),
     (
+        "attachment with an unknown field",
+        "single",
+        doc -> add_attachment!(find_model(doc, "model"))["group"] = "/model/attachments/factors",
+    ),
+    (
+        "attachment name with a slash",
+        "single",
+        doc -> add_attachment!(find_model(doc, "model"))["name"] = "a/b",
+    ),
+    (
+        "attachment name is ..",
+        "single",
+        doc -> add_attachment!(find_model(doc, "model"))["name"] = "..",
+    ),
+    (
+        "attachment format that is not lower snake case",
+        "single",
+        doc -> add_attachment!(find_model(doc, "model"))["format"] = "Gas Data",
+    ),
+    (
+        "attachment format_version 0",
+        "single",
+        doc -> add_attachment!(find_model(doc, "model"))["format_version"] = 0,
+    ),
+    (
+        "attachment format_version as a string",
+        "single",
+        doc -> add_attachment!(find_model(doc, "model"))["format_version"] = "1",
+    ),
+    (
+        "attachment without format_version",
+        "single",
+        doc -> delete!(add_attachment!(find_model(doc, "model")), "format_version"),
+    ),
+    (
+        "attachments is an object",
+        "single",
+        doc -> find_model(doc, "model")["attachments"] = JSON.Object(),
+    ),
+    (
         "settings value is an object",
         "single",
         doc -> find_model(doc, "model")["settings"] = JSON.Object("nested" => JSON.Object()),
@@ -306,6 +353,32 @@ end
             @test_throws SchemaValidationError decode(DOCUMENT, doc)
         end
     end
+end
+
+@testset "an attachment validates" begin
+    raw = load_fixture("single")
+    add_attachment!(find_model(raw, "model"))
+    doc = decode(DOCUMENT, raw)
+    attachment = only(doc.models[1].attachments)
+    @test attachment.name == "factors"
+    @test attachment.format == "gas_network_data"
+    @test attachment.format_version === 1
+    @test encode(decode(DOCUMENT, JSON.parse(JSON.json(encode(doc))))) == encode(doc)
+    @test encode(decode(DOCUMENT, raw, false)) == encode(doc)
+end
+
+@testset "model without attachments" begin
+    doc = decode(DOCUMENT, load_fixture("single"))
+    @test doc.models[1].attachments === InfrastructureOutputSchemas.ABSENT
+    @test !haskey(encode(doc)["models"][1], "attachments")
+end
+
+@testset "duplicate attachment names are schema-valid (InfrastructureSystems rejects them)" begin
+    raw = load_fixture("single")
+    model = find_model(raw, "model")
+    first_attachment = add_attachment!(model)
+    push!(model["attachments"], copy(first_attachment))
+    @test length(decode(DOCUMENT, raw).models[1].attachments) == 2
 end
 
 @testset "axis reference to a missing axis is schema-valid (InfrastructureSystems rejects it in validate_metadata)" begin

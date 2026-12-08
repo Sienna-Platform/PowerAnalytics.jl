@@ -76,15 +76,17 @@ function _schema_resource(name::String)
 end
 
 const _SCHEMA_RESOURCE_DATA = Any[
-    (id = "https://openapi.invalid/schema/external-b5a994e1cf20425dc61b.json", retrieval = "https://openapi.invalid/schema/external-b5a994e1cf20425dc61b.json", media_type = "application/schema+json", json = _schema_resource("common.json")),
     (id = "https://openapi.invalid/schema/external-f0a70f24bc8759ab43cf.json", retrieval = "https://openapi.invalid/schema/external-f0a70f24bc8759ab43cf.json", media_type = "application/schema+json", json = _schema_resource("PowerConvention.json")),
+    (id = "https://openapi.invalid/schema/external-fdc3cbb857b2e74855ba.json", retrieval = "https://openapi.invalid/schema/external-fdc3cbb857b2e74855ba.json", media_type = "application/schema+json", json = _schema_resource("common.json")),
     (id = "https://openapi.invalid/schema/root.json", retrieval = "https://openapi.invalid/schema/root.json", media_type = "application/openapi+json", json = _schema_resource("openapi-outputs-power.json")),
 ]
 const _SCHEMA_ROOT_DATA = Any[
-    (resource = "https://openapi.invalid/schema/external-b5a994e1cf20425dc61b.json", pointer = "", dialect = SchemaEngine.dialect(:draft202012)),
     (resource = "https://openapi.invalid/schema/external-f0a70f24bc8759ab43cf.json", pointer = "", dialect = SchemaEngine.dialect(:draft202012)),
+    (resource = "https://openapi.invalid/schema/external-fdc3cbb857b2e74855ba.json", pointer = "", dialect = SchemaEngine.dialect(:draft202012)),
+    (resource = "https://openapi.invalid/schema/root.json", pointer = "/components/schemas/AttachmentFormat", dialect = SchemaEngine.dialect(:draft202012)),
     (resource = "https://openapi.invalid/schema/root.json", pointer = "/components/schemas/Kind", dialect = SchemaEngine.dialect(:draft202012)),
     (resource = "https://openapi.invalid/schema/root.json", pointer = "/components/schemas/ModelType", dialect = SchemaEngine.dialect(:draft202012)),
+    (resource = "https://openapi.invalid/schema/root.json", pointer = "/components/schemas/NetworkResolution", dialect = SchemaEngine.dialect(:draft202012)),
     (resource = "https://openapi.invalid/schema/root.json", pointer = "/components/schemas/PowerConvention", dialect = SchemaEngine.dialect(:draft202012)),
     (resource = "https://openapi.invalid/schema/root.json", pointer = "/components/schemas/QuantityKind", dialect = SchemaEngine.dialect(:draft202012)),
 ]
@@ -102,6 +104,25 @@ const _SPEC = Runtime.Spec(;
     default_server = "",
 )
 
+@doc "    AttachmentFormat\n\nLayout of a model attachment. power_network_factors is the branch factor layout of PowerMatricesCore, format version 1."
+struct AttachmentFormat
+    value::String
+    function AttachmentFormat(value::String)
+        value in ("power_network_factors",) || throw(ArgumentError("invalid AttachmentFormat value $(repr(value))"))
+        return new(value)
+    end
+end
+_decode(::Type{AttachmentFormat}, value) = _decode(AttachmentFormat, value, true)
+function _decode(::Type{AttachmentFormat}, value, _openapi_validate::Bool)
+    _openapi_validate && _validate_schema(_SPEC, (resource = "https://openapi.invalid/schema/external-fdc3cbb857b2e74855ba.json", pointer = "/\$defs/AttachmentFormat"), value, "decoding AttachmentFormat"; direction = :neutral)
+    return AttachmentFormat(_decode_zoned(String, value, _openapi_validate))
+end
+function _encode(value::AttachmentFormat)
+    output = _encode_zoned(value.value)
+    return _validate_schema(_SPEC, (resource = "https://openapi.invalid/schema/external-fdc3cbb857b2e74855ba.json", pointer = "/\$defs/AttachmentFormat"), output, "encoding AttachmentFormat"; direction = :neutral)
+end
+Base.string(value::AttachmentFormat) = string(value.value)
+
 @doc "    Kind\n\nKind of run. Listing tools use it as a hint."
 struct Kind
     value::String
@@ -112,12 +133,12 @@ struct Kind
 end
 _decode(::Type{Kind}, value) = _decode(Kind, value, true)
 function _decode(::Type{Kind}, value, _openapi_validate::Bool)
-    _openapi_validate && _validate_schema(_SPEC, (resource = "https://openapi.invalid/schema/external-b5a994e1cf20425dc61b.json", pointer = "/\$defs/Kind"), value, "decoding Kind"; direction = :neutral)
+    _openapi_validate && _validate_schema(_SPEC, (resource = "https://openapi.invalid/schema/external-fdc3cbb857b2e74855ba.json", pointer = "/\$defs/Kind"), value, "decoding Kind"; direction = :neutral)
     return Kind(_decode_zoned(String, value, _openapi_validate))
 end
 function _encode(value::Kind)
     output = _encode_zoned(value.value)
-    return _validate_schema(_SPEC, (resource = "https://openapi.invalid/schema/external-b5a994e1cf20425dc61b.json", pointer = "/\$defs/Kind"), output, "encoding Kind"; direction = :neutral)
+    return _validate_schema(_SPEC, (resource = "https://openapi.invalid/schema/external-fdc3cbb857b2e74855ba.json", pointer = "/\$defs/Kind"), output, "encoding Kind"; direction = :neutral)
 end
 Base.string(value::Kind) = string(value.value)
 
@@ -131,18 +152,38 @@ struct ModelType
 end
 _decode(::Type{ModelType}, value) = _decode(ModelType, value, true)
 function _decode(::Type{ModelType}, value, _openapi_validate::Bool)
-    _openapi_validate && _validate_schema(_SPEC, (resource = "https://openapi.invalid/schema/external-b5a994e1cf20425dc61b.json", pointer = "/\$defs/ModelType"), value, "decoding ModelType"; direction = :neutral)
+    _openapi_validate && _validate_schema(_SPEC, (resource = "https://openapi.invalid/schema/external-fdc3cbb857b2e74855ba.json", pointer = "/\$defs/ModelType"), value, "decoding ModelType"; direction = :neutral)
     return ModelType(_decode_zoned(String, value, _openapi_validate))
 end
 function _encode(value::ModelType)
     output = _encode_zoned(value.value)
-    return _validate_schema(_SPEC, (resource = "https://openapi.invalid/schema/external-b5a994e1cf20425dc61b.json", pointer = "/\$defs/ModelType"), output, "encoding ModelType"; direction = :neutral)
+    return _validate_schema(_SPEC, (resource = "https://openapi.invalid/schema/external-fdc3cbb857b2e74855ba.json", pointer = "/\$defs/ModelType"), output, "encoding ModelType"; direction = :neutral)
 end
 Base.string(value::ModelType) = string(value.value)
 
-@doc "    PowerConventionModelsItemSettings\n\n- `base_power`: Base power of the system, in MVA."
+@doc "    NetworkResolution\n\nSpatial resolution of the model results. nodal means one power balance for each bus. aggregate means one power balance for the system or for each area."
+struct NetworkResolution
+    value::String
+    function NetworkResolution(value::String)
+        value in ("nodal","aggregate") || throw(ArgumentError("invalid NetworkResolution value $(repr(value))"))
+        return new(value)
+    end
+end
+_decode(::Type{NetworkResolution}, value) = _decode(NetworkResolution, value, true)
+function _decode(::Type{NetworkResolution}, value, _openapi_validate::Bool)
+    _openapi_validate && _validate_schema(_SPEC, (resource = "https://openapi.invalid/schema/external-fdc3cbb857b2e74855ba.json", pointer = "/\$defs/NetworkResolution"), value, "decoding NetworkResolution"; direction = :neutral)
+    return NetworkResolution(_decode_zoned(String, value, _openapi_validate))
+end
+function _encode(value::NetworkResolution)
+    output = _encode_zoned(value.value)
+    return _validate_schema(_SPEC, (resource = "https://openapi.invalid/schema/external-fdc3cbb857b2e74855ba.json", pointer = "/\$defs/NetworkResolution"), output, "encoding NetworkResolution"; direction = :neutral)
+end
+Base.string(value::NetworkResolution) = string(value.value)
+
+@doc "    PowerConventionModelsItemSettings\n\n- `base_power`: Base power of the system, in MVA.\n- `network_resolution`: Spatial resolution of the model results. nodal means one power balance for each bus. aggregate means one power balance for the system or for each area."
 Base.@kwdef struct PowerConventionModelsItemSettings
     base_power::Float64
+    network_resolution::NetworkResolution
     additional_properties::Dict{String,Any} = Dict{String,Any}()
 end
 _decode(::Type{PowerConventionModelsItemSettings}, value) = _decode(PowerConventionModelsItemSettings, value, true)
@@ -150,16 +191,18 @@ function _decode(::Type{PowerConventionModelsItemSettings}, _openapi_raw, _opena
     _openapi_validate && _validate_schema(_SPEC, (resource = "https://openapi.invalid/schema/external-f0a70f24bc8759ab43cf.json", pointer = "/properties/models/items/properties/settings"), _openapi_raw, "decoding PowerConventionModelsItemSettings"; direction = :neutral)
     _openapi_object = _object(_openapi_raw, "PowerConventionModelsItemSettings")
     _openapi_field_base_power = _decode_zoned(Float64, _required(_openapi_object, "base_power", "PowerConventionModelsItemSettings"), _openapi_validate)
+    _openapi_field_network_resolution = _decode_zoned(NetworkResolution, _required(_openapi_object, "network_resolution", "PowerConventionModelsItemSettings"), _openapi_validate)
     _openapi_additional_properties = Dict{String,Any}()
     for (_openapi_key, _openapi_item) in _openapi_object
-        String(_openapi_key) in ("base_power",) && continue
+        String(_openapi_key) in ("base_power","network_resolution") && continue
         _openapi_additional_properties[String(_openapi_key)] = _decode_zoned(Any, _openapi_item, _openapi_validate)
     end
-    return PowerConventionModelsItemSettings(; base_power = _openapi_field_base_power, additional_properties = _openapi_additional_properties)
+    return PowerConventionModelsItemSettings(; base_power = _openapi_field_base_power, network_resolution = _openapi_field_network_resolution, additional_properties = _openapi_additional_properties)
 end
 function _encode(_openapi_value::PowerConventionModelsItemSettings)
     _openapi_output = JSON.Object{String,Any}()
     _openapi_value.base_power isa Absent || (_openapi_output["base_power"] = _encode_zoned(_openapi_value.base_power))
+    _openapi_value.network_resolution isa Absent || (_openapi_output["network_resolution"] = _encode_zoned(_openapi_value.network_resolution))
     for (_openapi_key, _openapi_item) in _openapi_value.additional_properties
         haskey(_openapi_output, _openapi_key) && throw(ArgumentError("additional property conflicts with declared field: " * _openapi_key))
         _openapi_output[_openapi_key] = _encode_zoned(_openapi_item)
@@ -170,6 +213,41 @@ end
 function _form_fields(_openapi_value::PowerConventionModelsItemSettings)
     _openapi_output = Pair{String,Any}[]
     _openapi_value.base_power isa Absent || push!(_openapi_output, "base_power" => _openapi_value.base_power)
+    _openapi_value.network_resolution isa Absent || push!(_openapi_output, "network_resolution" => _openapi_value.network_resolution)
+    append!(_openapi_output, collect(_openapi_value.additional_properties))
+    return _openapi_output
+end
+
+@doc "    PowerConventionModelsItemAttachmentsItem\n\n- `format`: Layout of a model attachment. power_network_factors is the branch factor layout of PowerMatricesCore, format version 1."
+Base.@kwdef struct PowerConventionModelsItemAttachmentsItem
+    format::Union{Absent,AttachmentFormat,Nothing} = ABSENT
+    additional_properties::Dict{String,Any} = Dict{String,Any}()
+end
+_decode(::Type{PowerConventionModelsItemAttachmentsItem}, value) = _decode(PowerConventionModelsItemAttachmentsItem, value, true)
+function _decode(::Type{PowerConventionModelsItemAttachmentsItem}, _openapi_raw, _openapi_validate::Bool)
+    _openapi_validate && _validate_schema(_SPEC, (resource = "https://openapi.invalid/schema/external-f0a70f24bc8759ab43cf.json", pointer = "/properties/models/items/properties/attachments/items"), _openapi_raw, "decoding PowerConventionModelsItemAttachmentsItem"; direction = :neutral)
+    _openapi_object = _object(_openapi_raw, "PowerConventionModelsItemAttachmentsItem")
+    _openapi_field_format = haskey(_openapi_object, "format") ? _decode_zoned(Union{Absent,AttachmentFormat,Nothing}, _openapi_object["format"], _openapi_validate) : ABSENT
+    _openapi_additional_properties = Dict{String,Any}()
+    for (_openapi_key, _openapi_item) in _openapi_object
+        String(_openapi_key) in ("format",) && continue
+        _openapi_additional_properties[String(_openapi_key)] = _decode_zoned(Any, _openapi_item, _openapi_validate)
+    end
+    return PowerConventionModelsItemAttachmentsItem(; format = _openapi_field_format, additional_properties = _openapi_additional_properties)
+end
+function _encode(_openapi_value::PowerConventionModelsItemAttachmentsItem)
+    _openapi_output = JSON.Object{String,Any}()
+    _openapi_value.format isa Absent || (_openapi_output["format"] = _encode_zoned(_openapi_value.format))
+    for (_openapi_key, _openapi_item) in _openapi_value.additional_properties
+        haskey(_openapi_output, _openapi_key) && throw(ArgumentError("additional property conflicts with declared field: " * _openapi_key))
+        _openapi_output[_openapi_key] = _encode_zoned(_openapi_item)
+    end
+    return _validate_schema(_SPEC, (resource = "https://openapi.invalid/schema/external-f0a70f24bc8759ab43cf.json", pointer = "/properties/models/items/properties/attachments/items"), _openapi_output, "encoding PowerConventionModelsItemAttachmentsItem"; direction = :neutral)
+end
+
+function _form_fields(_openapi_value::PowerConventionModelsItemAttachmentsItem)
+    _openapi_output = Pair{String,Any}[]
+    _openapi_value.format isa Absent || push!(_openapi_output, "format" => _openapi_value.format)
     append!(_openapi_output, collect(_openapi_value.additional_properties))
     return _openapi_output
 end
@@ -184,12 +262,12 @@ struct QuantityKind
 end
 _decode(::Type{QuantityKind}, value) = _decode(QuantityKind, value, true)
 function _decode(::Type{QuantityKind}, value, _openapi_validate::Bool)
-    _openapi_validate && _validate_schema(_SPEC, (resource = "https://openapi.invalid/schema/external-b5a994e1cf20425dc61b.json", pointer = "/\$defs/QuantityKind"), value, "decoding QuantityKind"; direction = :neutral)
+    _openapi_validate && _validate_schema(_SPEC, (resource = "https://openapi.invalid/schema/external-fdc3cbb857b2e74855ba.json", pointer = "/\$defs/QuantityKind"), value, "decoding QuantityKind"; direction = :neutral)
     return QuantityKind(_decode_zoned(String, value, _openapi_validate))
 end
 function _encode(value::QuantityKind)
     output = _encode_zoned(value.value)
-    return _validate_schema(_SPEC, (resource = "https://openapi.invalid/schema/external-b5a994e1cf20425dc61b.json", pointer = "/\$defs/QuantityKind"), output, "encoding QuantityKind"; direction = :neutral)
+    return _validate_schema(_SPEC, (resource = "https://openapi.invalid/schema/external-fdc3cbb857b2e74855ba.json", pointer = "/\$defs/QuantityKind"), output, "encoding QuantityKind"; direction = :neutral)
 end
 Base.string(value::QuantityKind) = string(value.value)
 
@@ -298,6 +376,7 @@ end
 Base.@kwdef struct PowerConventionModelsItem
     model_type::Union{Absent,ModelType,Nothing} = ABSENT
     settings::Union{Absent,Nothing,PowerConventionModelsItemSettings} = ABSENT
+    attachments::Union{Absent,Union{Nothing,Vector{PowerConventionModelsItemAttachmentsItem}}} = ABSENT
     datasets::Union{Absent,Union{Nothing,Vector{PowerConventionModelsItemDatasetsItem}}} = ABSENT
     tables::Union{Absent,Union{Nothing,Vector{PowerConventionModelsItemTablesItem}}} = ABSENT
     additional_properties::Dict{String,Any} = Dict{String,Any}()
@@ -308,19 +387,21 @@ function _decode(::Type{PowerConventionModelsItem}, _openapi_raw, _openapi_valid
     _openapi_object = _object(_openapi_raw, "PowerConventionModelsItem")
     _openapi_field_model_type = haskey(_openapi_object, "model_type") ? _decode_zoned(Union{Absent,ModelType,Nothing}, _openapi_object["model_type"], _openapi_validate) : ABSENT
     _openapi_field_settings = haskey(_openapi_object, "settings") ? _decode_zoned(Union{Absent,Nothing,PowerConventionModelsItemSettings}, _openapi_object["settings"], _openapi_validate) : ABSENT
+    _openapi_field_attachments = haskey(_openapi_object, "attachments") ? _decode_zoned(Union{Absent,Union{Nothing,Vector{PowerConventionModelsItemAttachmentsItem}}}, _openapi_object["attachments"], _openapi_validate) : ABSENT
     _openapi_field_datasets = haskey(_openapi_object, "datasets") ? _decode_zoned(Union{Absent,Union{Nothing,Vector{PowerConventionModelsItemDatasetsItem}}}, _openapi_object["datasets"], _openapi_validate) : ABSENT
     _openapi_field_tables = haskey(_openapi_object, "tables") ? _decode_zoned(Union{Absent,Union{Nothing,Vector{PowerConventionModelsItemTablesItem}}}, _openapi_object["tables"], _openapi_validate) : ABSENT
     _openapi_additional_properties = Dict{String,Any}()
     for (_openapi_key, _openapi_item) in _openapi_object
-        String(_openapi_key) in ("model_type","settings","datasets","tables") && continue
+        String(_openapi_key) in ("model_type","settings","attachments","datasets","tables") && continue
         _openapi_additional_properties[String(_openapi_key)] = _decode_zoned(Any, _openapi_item, _openapi_validate)
     end
-    return PowerConventionModelsItem(; model_type = _openapi_field_model_type, settings = _openapi_field_settings, datasets = _openapi_field_datasets, tables = _openapi_field_tables, additional_properties = _openapi_additional_properties)
+    return PowerConventionModelsItem(; model_type = _openapi_field_model_type, settings = _openapi_field_settings, attachments = _openapi_field_attachments, datasets = _openapi_field_datasets, tables = _openapi_field_tables, additional_properties = _openapi_additional_properties)
 end
 function _encode(_openapi_value::PowerConventionModelsItem)
     _openapi_output = JSON.Object{String,Any}()
     _openapi_value.model_type isa Absent || (_openapi_output["model_type"] = _encode_zoned(_openapi_value.model_type))
     _openapi_value.settings isa Absent || (_openapi_output["settings"] = _encode_zoned(_openapi_value.settings))
+    _openapi_value.attachments isa Absent || (_openapi_output["attachments"] = _encode_zoned(_openapi_value.attachments))
     _openapi_value.datasets isa Absent || (_openapi_output["datasets"] = _encode_zoned(_openapi_value.datasets))
     _openapi_value.tables isa Absent || (_openapi_output["tables"] = _encode_zoned(_openapi_value.tables))
     for (_openapi_key, _openapi_item) in _openapi_value.additional_properties
@@ -334,6 +415,7 @@ function _form_fields(_openapi_value::PowerConventionModelsItem)
     _openapi_output = Pair{String,Any}[]
     _openapi_value.model_type isa Absent || push!(_openapi_output, "model_type" => _openapi_value.model_type)
     _openapi_value.settings isa Absent || push!(_openapi_output, "settings" => _openapi_value.settings)
+    _openapi_value.attachments isa Absent || push!(_openapi_output, "attachments" => _openapi_value.attachments)
     _openapi_value.datasets isa Absent || push!(_openapi_output, "datasets" => _openapi_value.datasets)
     _openapi_value.tables isa Absent || push!(_openapi_output, "tables" => _openapi_value.tables)
     append!(_openapi_output, collect(_openapi_value.additional_properties))
@@ -400,8 +482,9 @@ export decode, encode, SchemaValidationError, DecodeError
     check_power_convention(document::AbstractDict)
 
 Check the vocabulary fields of a parsed outputs document against the power convention.
-Throw `SchemaValidationError` when `kind`, a `model_type`, or a `quantity_kind` is not in
-the power lists. Return `nothing` otherwise.
+Throw `SchemaValidationError` when `kind`, a `model_type`, a `quantity_kind`, a
+`network_resolution`, or an attachment `format` is not in the power lists, or when a model has
+no `base_power` or `network_resolution` setting. Return `nothing` otherwise.
 """
 function check_power_convention(document::AbstractDict)
     decode(PowerConvention, document)

@@ -28,6 +28,7 @@
       "supports_realized_values_post_calculation": true,
       "settings": {
         "base_power": 100.0,
+        "network_resolution": "nodal",
         "horizon": "P2D",
         "interval": "P1D",
         "resolution": "PT1H",
@@ -226,6 +227,7 @@
       "supports_realized_values_post_calculation": true,
       "settings": {
         "base_power": 100.0,
+        "network_resolution": "nodal",
         "horizon": "PT1H",
         "interval": "PT1H",
         "resolution": "PT5M",
@@ -364,6 +366,7 @@
       "supports_realized_values_post_calculation": false,
       "settings": {
         "base_power": 100.0,
+        "network_resolution": "nodal",
         "resolution": "PT5M",
         "optimizer": "HiGHS"
       },

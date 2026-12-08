@@ -66,6 +66,19 @@
         "security_analysis"
       ],
       "description": "Kind of model that wrote the data."
+    },
+    "AttachmentFormat": {
+      "enum": [
+        "power_network_factors"
+      ],
+      "description": "Layout of a model attachment. power_network_factors is the branch factor layout of PowerMatricesCore, format version 1."
+    },
+    "NetworkResolution": {
+      "enum": [
+        "nodal",
+        "aggregate"
+      ],
+      "description": "Spatial resolution of the model results. nodal means one power balance for each bus. aggregate means one power balance for the system or for each area."
     }
   }
 }

@@ -78,6 +78,7 @@ end
 const _SCHEMA_RESOURCE_DATA = Any[
     (id = "https://openapi.invalid/schema/external-03b4b0c1c4cb478927d8.json", retrieval = "https://openapi.invalid/schema/external-03b4b0c1c4cb478927d8.json", media_type = "application/schema+json", json = _schema_resource("common.json")),
     (id = "https://openapi.invalid/schema/external-10bc2d90b4937a24ed6a.json", retrieval = "https://openapi.invalid/schema/external-10bc2d90b4937a24ed6a.json", media_type = "application/schema+json", json = _schema_resource("OutputsDocument.json")),
+    (id = "https://openapi.invalid/schema/external-452deb9a66f9c658220c.json", retrieval = "https://openapi.invalid/schema/external-452deb9a66f9c658220c.json", media_type = "application/schema+json", json = _schema_resource("Attachment.json")),
     (id = "https://openapi.invalid/schema/external-5cf8c57a6c6f703b2210.json", retrieval = "https://openapi.invalid/schema/external-5cf8c57a6c6f703b2210.json", media_type = "application/schema+json", json = _schema_resource("Dataset.json")),
     (id = "https://openapi.invalid/schema/external-c18992874a7ac06fab1a.json", retrieval = "https://openapi.invalid/schema/external-c18992874a7ac06fab1a.json", media_type = "application/schema+json", json = _schema_resource("Model.json")),
     (id = "https://openapi.invalid/schema/external-c7713384b74e2537b823.json", retrieval = "https://openapi.invalid/schema/external-c7713384b74e2537b823.json", media_type = "application/schema+json", json = _schema_resource("Axis.json")),
@@ -87,10 +88,12 @@ const _SCHEMA_RESOURCE_DATA = Any[
 const _SCHEMA_ROOT_DATA = Any[
     (resource = "https://openapi.invalid/schema/external-03b4b0c1c4cb478927d8.json", pointer = "", dialect = SchemaEngine.dialect(:draft202012)),
     (resource = "https://openapi.invalid/schema/external-10bc2d90b4937a24ed6a.json", pointer = "", dialect = SchemaEngine.dialect(:draft202012)),
+    (resource = "https://openapi.invalid/schema/external-452deb9a66f9c658220c.json", pointer = "", dialect = SchemaEngine.dialect(:draft202012)),
     (resource = "https://openapi.invalid/schema/external-5cf8c57a6c6f703b2210.json", pointer = "", dialect = SchemaEngine.dialect(:draft202012)),
     (resource = "https://openapi.invalid/schema/external-c18992874a7ac06fab1a.json", pointer = "", dialect = SchemaEngine.dialect(:draft202012)),
     (resource = "https://openapi.invalid/schema/external-c7713384b74e2537b823.json", pointer = "", dialect = SchemaEngine.dialect(:draft202012)),
     (resource = "https://openapi.invalid/schema/external-d4f04a8d9e0db95883b6.json", pointer = "", dialect = SchemaEngine.dialect(:draft202012)),
+    (resource = "https://openapi.invalid/schema/root.json", pointer = "/components/schemas/Attachment", dialect = SchemaEngine.dialect(:draft202012)),
     (resource = "https://openapi.invalid/schema/root.json", pointer = "/components/schemas/Axis", dialect = SchemaEngine.dialect(:draft202012)),
     (resource = "https://openapi.invalid/schema/root.json", pointer = "/components/schemas/Column", dialect = SchemaEngine.dialect(:draft202012)),
     (resource = "https://openapi.invalid/schema/root.json", pointer = "/components/schemas/ComponentAxis", dialect = SchemaEngine.dialect(:draft202012)),
@@ -124,6 +127,39 @@ const _SPEC = Runtime.Spec(;
     directional_required = _SCHEMA_DIRECTIONAL_REQUIRED,
     default_server = "",
 )
+
+@doc "    Attachment\n\nData that a domain adds to a model. The HDF5 group /<model name>/attachments/<attachment name> holds the data. This schema does not read the group contents. The format field tells a reader which layout the group has.\n\n- `name`: Attachment name. It is unique in the model and names the HDF5 group of the attachment.\n- `format`: Layout of the attachment group. The domain convention gives the permitted names.\n- `format_version`: Version of the layout that the format field names."
+Base.@kwdef struct Attachment
+    name::String
+    format::String
+    format_version::Int64
+end
+_decode(::Type{Attachment}, value) = _decode(Attachment, value, true)
+function _decode(::Type{Attachment}, _openapi_raw, _openapi_validate::Bool)
+    _openapi_validate && _validate_schema(_SPEC, (resource = "https://openapi.invalid/schema/external-452deb9a66f9c658220c.json", pointer = ""), _openapi_raw, "decoding Attachment"; direction = :neutral)
+    _openapi_object = _object(_openapi_raw, "Attachment")
+    _openapi_field_name = _decode_zoned(String, _required(_openapi_object, "name", "Attachment"), _openapi_validate)
+    _openapi_field_format = _decode_zoned(String, _required(_openapi_object, "format", "Attachment"), _openapi_validate)
+    _openapi_field_format_version = _decode_zoned(Int64, _required(_openapi_object, "format_version", "Attachment"), _openapi_validate)
+    _openapi_unknown = setdiff(String.(collect(keys(_openapi_object))), collect(("name","format","format_version")))
+    !_openapi_validate || isempty(_openapi_unknown) || throw(DecodeError("unknown fields while decoding Attachment: " * join(_openapi_unknown, ", ")))
+    return Attachment(; name = _openapi_field_name, format = _openapi_field_format, format_version = _openapi_field_format_version)
+end
+function _encode(_openapi_value::Attachment)
+    _openapi_output = JSON.Object{String,Any}()
+    _openapi_value.name isa Absent || (_openapi_output["name"] = _encode_zoned(_openapi_value.name))
+    _openapi_value.format isa Absent || (_openapi_output["format"] = _encode_zoned(_openapi_value.format))
+    _openapi_value.format_version isa Absent || (_openapi_output["format_version"] = _encode_zoned(_openapi_value.format_version))
+    return _validate_schema(_SPEC, (resource = "https://openapi.invalid/schema/external-452deb9a66f9c658220c.json", pointer = ""), _openapi_output, "encoding Attachment"; direction = :neutral)
+end
+
+function _form_fields(_openapi_value::Attachment)
+    _openapi_output = Pair{String,Any}[]
+    _openapi_value.name isa Absent || push!(_openapi_output, "name" => _openapi_value.name)
+    _openapi_value.format isa Absent || push!(_openapi_output, "format" => _openapi_value.format)
+    _openapi_value.format_version isa Absent || push!(_openapi_output, "format_version" => _openapi_value.format_version)
+    return _openapi_output
+end
 
 @doc "    TimeAxis\n\nOne continuous timeline. The axis name is time.\n\n- `kind`: Axis kind. The value \"time\" selects the TimeAxis schema.\n- `initial_timestamp`: Timestamp of the first time step. Naive local datetime with no zone or offset.\n- `resolution`: Time step between two values.\n- `length`: Number of time steps.\n- `group`: HDF5 group that holds the axis data. For example, /model/axes/time."
 Base.@kwdef struct TimeAxis
@@ -650,7 +686,7 @@ function _form_fields(_openapi_value::Table)
     return _openapi_output
 end
 
-@doc "    Model\n\nThe outputs of one model of the run, for example the UC model of a simulation. The model declares each axis once and lists the datasets and tables that use the axes.\n\n- `name`: Model name. It is unique in the document and names the HDF5 group of the model.\n- `model_type`: Kind of model that wrote the data. Readers dispatch on this field.\n- `source_data_uuid`: UUID of the source data that the model ran on. It is a key of the document systems object.\n- `supports_realized_values_post_calculation`: True when a reader can join the datasets of the model across executions into one time axis. The join keeps the first interval/resolution horizon steps of each execution. A model with a time axis sets it to false.\n- `settings`: Settings that a reader needs to interpret the data. Each value is a string, a number, or a boolean.\n- `axes`: Axis definitions of the model: timestamps, component columns, labels, and HDF5 groups. A dataset refers to an axis only by its name, so many datasets share one definition. Axis names are unique in the model.\n- `datasets`: Dense arrays of the model. A dataset has one element type and one dimension for each axis that it names. For example, ActivePowerVariable over execution, ThermalStandard, and horizon.\n- `tables`: Sets of 1-D columns of the model. The columns of a table have the same length and can have different element types. For example, optimizer_stats has one row for each solve, with the columns objective_value and solve_time."
+@doc "    Model\n\nThe outputs of one model of the run, for example the UC model of a simulation. The model declares each axis once and lists the datasets and tables that use the axes.\n\n- `name`: Model name. It is unique in the document and names the HDF5 group of the model.\n- `model_type`: Kind of model that wrote the data. Readers dispatch on this field.\n- `source_data_uuid`: UUID of the source data that the model ran on. It is a key of the document systems object.\n- `supports_realized_values_post_calculation`: True when a reader can join the datasets of the model across executions into one time axis. The join keeps the first interval/resolution horizon steps of each execution. A model with a time axis sets it to false.\n- `settings`: Settings that a reader needs to interpret the data. Each value is a string, a number, or a boolean.\n- `axes`: Axis definitions of the model: timestamps, component columns, labels, and HDF5 groups. A dataset refers to an axis only by its name, so many datasets share one definition. Axis names are unique in the model.\n- `datasets`: Dense arrays of the model. A dataset has one element type and one dimension for each axis that it names. For example, ActivePowerVariable over execution, ThermalStandard, and horizon.\n- `tables`: Sets of 1-D columns of the model. The columns of a table have the same length and can have different element types. For example, optimizer_stats has one row for each solve, with the columns objective_value and solve_time.\n- `attachments`: Data groups that a domain adds to the model, for example a factor table that a reader uses to calculate more values. Attachment names are unique in the model."
 Base.@kwdef struct Model
     name::String
     model_type::String
@@ -660,6 +696,7 @@ Base.@kwdef struct Model
     axes::Vector{Axis}
     datasets::Vector{Dataset}
     tables::Union{Absent,Nothing,Vector{Table}} = ABSENT
+    attachments::Union{Absent,Nothing,Vector{Attachment}} = ABSENT
 end
 _decode(::Type{Model}, value) = _decode(Model, value, true)
 function _decode(::Type{Model}, _openapi_raw, _openapi_validate::Bool)
@@ -673,9 +710,10 @@ function _decode(::Type{Model}, _openapi_raw, _openapi_validate::Bool)
     _openapi_field_axes = _decode_zoned(Vector{Axis}, _required(_openapi_object, "axes", "Model"), _openapi_validate)
     _openapi_field_datasets = _decode_zoned(Vector{Dataset}, _required(_openapi_object, "datasets", "Model"), _openapi_validate)
     _openapi_field_tables = haskey(_openapi_object, "tables") ? _decode_zoned(Union{Absent,Nothing,Vector{Table}}, _openapi_object["tables"], _openapi_validate) : ABSENT
-    _openapi_unknown = setdiff(String.(collect(keys(_openapi_object))), collect(("name","model_type","source_data_uuid","supports_realized_values_post_calculation","settings","axes","datasets","tables")))
+    _openapi_field_attachments = haskey(_openapi_object, "attachments") ? _decode_zoned(Union{Absent,Nothing,Vector{Attachment}}, _openapi_object["attachments"], _openapi_validate) : ABSENT
+    _openapi_unknown = setdiff(String.(collect(keys(_openapi_object))), collect(("name","model_type","source_data_uuid","supports_realized_values_post_calculation","settings","axes","datasets","tables","attachments")))
     !_openapi_validate || isempty(_openapi_unknown) || throw(DecodeError("unknown fields while decoding Model: " * join(_openapi_unknown, ", ")))
-    return Model(; name = _openapi_field_name, model_type = _openapi_field_model_type, source_data_uuid = _openapi_field_source_data_uuid, supports_realized_values_post_calculation = _openapi_field_supports_realized_values_post_calculation, settings = _openapi_field_settings, axes = _openapi_field_axes, datasets = _openapi_field_datasets, tables = _openapi_field_tables)
+    return Model(; name = _openapi_field_name, model_type = _openapi_field_model_type, source_data_uuid = _openapi_field_source_data_uuid, supports_realized_values_post_calculation = _openapi_field_supports_realized_values_post_calculation, settings = _openapi_field_settings, axes = _openapi_field_axes, datasets = _openapi_field_datasets, tables = _openapi_field_tables, attachments = _openapi_field_attachments)
 end
 function _encode(_openapi_value::Model)
     _openapi_output = JSON.Object{String,Any}()
@@ -687,6 +725,7 @@ function _encode(_openapi_value::Model)
     _openapi_value.axes isa Absent || (_openapi_output["axes"] = _encode_zoned(_openapi_value.axes))
     _openapi_value.datasets isa Absent || (_openapi_output["datasets"] = _encode_zoned(_openapi_value.datasets))
     _openapi_value.tables isa Absent || (_openapi_output["tables"] = _encode_zoned(_openapi_value.tables))
+    _openapi_value.attachments isa Absent || (_openapi_output["attachments"] = _encode_zoned(_openapi_value.attachments))
     return _validate_schema(_SPEC, (resource = "https://openapi.invalid/schema/external-c18992874a7ac06fab1a.json", pointer = ""), _openapi_output, "encoding Model"; direction = :neutral)
 end
 
@@ -700,6 +739,7 @@ function _form_fields(_openapi_value::Model)
     _openapi_value.axes isa Absent || push!(_openapi_output, "axes" => _openapi_value.axes)
     _openapi_value.datasets isa Absent || push!(_openapi_output, "datasets" => _openapi_value.datasets)
     _openapi_value.tables isa Absent || push!(_openapi_output, "tables" => _openapi_value.tables)
+    _openapi_value.attachments isa Absent || push!(_openapi_output, "attachments" => _openapi_value.attachments)
     return _openapi_output
 end
 

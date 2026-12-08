@@ -31,8 +31,9 @@ const CONVENTION_DEFINITIONS = """
     check_power_convention(document::AbstractDict)
 
 Check the vocabulary fields of a parsed outputs document against the power convention.
-Throw `SchemaValidationError` when `kind`, a `model_type`, or a `quantity_kind` is not in
-the power lists. Return `nothing` otherwise.
+Throw `SchemaValidationError` when `kind`, a `model_type`, a `quantity_kind`, a
+`network_resolution`, or an attachment `format` is not in the power lists, or when a model has
+no `base_power` or `network_resolution` setting. Return `nothing` otherwise.
 \"\"\"
 function check_power_convention(document::AbstractDict)
     decode(PowerConvention, document)
