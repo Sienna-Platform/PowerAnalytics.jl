@@ -175,3 +175,85 @@ end
         @test occursin(fragment, msg)
     end
 end
+
+@testset "coverage of the full RTS network is all computed" begin
+    cov = network_flow_coverage(rts_out)
+    @test DataFrames.nrow(cov) ==
+          length(collect(PSY.get_components(PSY.ACTransmission, rts_sys)))
+    @test names(cov) == ["type", "name", "status", "reason"]
+    for row in eachrow(cov)
+        available = PSY.get_available(
+            PSY.get_component(PSY.ACTransmission, rts_sys, row.name))
+        @test row.status == ifelse(available, "computed", "reduced")
+    end
+end
+
+const _RTS_REDUCTIONS =
+    PNM.NetworkReduction[PNM.RadialReduction(), PNM.DegreeTwoReduction()]
+
+red_sys = deepcopy(PSB.build_system(PSB.PSISystems, "modified_RTS_GMLC_DA_sys"))
+red_off = PSY.get_component(PSY.Line, red_sys, first(sort!(collect(_RTS_EXCLUDED_LINES))))
+PSY.set_available!(red_off, false)
+red_model, red_out = _solve_rts(
+    red_sys,
+    POM.NetworkModel(POM.PTDFNetworkModel;
+        network_source = POM.SystemNetworkSource(_RTS_REDUCTIONS)),
+)
+red_nrd = PNM.get_network_reduction_data(
+    PNM.Ybus(red_sys; network_reductions = _RTS_REDUCTIONS))
+
+@testset "the reduced RTS artifact satisfies the power convention" begin
+    @test isnothing(_check_convention(red_model))
+end
+
+@testset "POM reduction equals the independent reduction" begin
+    pom_nrd = POM.get_reduction(
+        POM.get_network_data(IOM.get_network_model(IOM.get_template(red_model))))
+    @test PNM.get_bus_reduction_map(pom_nrd) == PNM.get_bus_reduction_map(red_nrd)
+end
+
+# Independent expectation from the PNM reduction maps.
+function _expected_status(nrd, br::PSY.ACTransmission)
+    kept =
+        haskey(PNM.get_reverse_direct_branch_map(nrd), br) ||
+        haskey(PNM.get_reverse_parallel_branch_map(nrd), br) ||
+        haskey(PNM.get_reverse_series_branch_map(nrd), br)
+    if kept
+        return "computed"
+    end
+    return "reduced"
+end
+
+@testset "coverage of the reduced RTS network" begin
+    cov = network_flow_coverage(red_out)
+    @test any(==("reduced"), cov.status)
+    for row in eachrow(cov)
+        br = PSY.get_component(PSY.ACTransmission, red_sys, row.name)
+        @test row.status == _expected_status(red_nrd, br)
+        if row.status == "reduced" && PSY.get_available(br)
+            radial = haskey(
+                PNM.get_removed_arc_to_surviving_bus(red_nrd), PNM.get_arc_tuple(br))
+            @test row.reason == ifelse(radial, "RADIAL", "NOT_IN_NETWORK")
+        end
+    end
+    off = only(filter(r -> r.name == PSY.get_name(red_off), eachrow(cov)))
+    @test off.status == "reduced"
+    @test off.reason == "NOT_IN_NETWORK"
+end
+
+@testset "reduced RTS flows match the full-network reference" begin
+    ptdf = PNM.PTDF(red_sys)
+    q = PA.read_key_wide(red_out, PA.ExpressionName("ActivePowerBalance__ACBus"))
+    cov = network_flow_coverage(red_out)
+    for row in eachrow(cov)
+        br = PSY.get_component(PSY.ACTransmission, red_sys, row.name)
+        if row.status == "computed"
+            computed = get_data_vec(compute(calc_network_branch_flow, red_out, br))
+            @test isapprox(computed, _reference_flows(ptdf, red_sys, br, q); atol = 1e-4)
+        else
+            @test_throws NoOutputError compute(calc_network_branch_flow, red_out, br)
+            msg = _error_message(() -> compute(calc_network_branch_flow, red_out, br))
+            @test occursin(row.reason, msg)
+        end
+    end
+end

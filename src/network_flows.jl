@@ -246,6 +246,126 @@ function _branch_flow_frame(o::LoadedOutputs)
     return get!(() -> _compute_branch_flow_frame(o), _get_wide_frames(o), _NETWORK_FLOW_KEY)
 end
 
+const _BRANCH_REDUCTION_REASONS = Dict{Int, String}(
+    PMC.BRANCH_REDUCTION_RADIAL => "RADIAL",
+    PMC.BRANCH_REDUCTION_ZERO_IMPEDANCE => "ZERO_IMPEDANCE",
+    PMC.BRANCH_REDUCTION_WARD => "WARD",
+    PMC.BRANCH_REDUCTION_NOT_IN_NETWORK => "NOT_IN_NETWORK",
+)
+
+function _reduction_code(table::PMC.BranchReductionTable, comp::PSY.ACTransmission)
+    return PMC.branch_reduction(table, IS.get_id(comp))
+end
+
+function _reduction_code(
+    table::PMC.BranchReductionTable,
+    comp::PSY.ThreeWindingTransformer,
+    winding::Int,
+)
+    return PMC.branch_reduction(table, IS.get_id(comp), PMC.Winding(winding))
+end
+
+function _reason_string(code::Int, label::String, comp::PSY.ACTransmission)
+    if !haskey(_BRANCH_REDUCTION_REASONS, code)
+        throw(
+            ArgumentError(
+                "$label ($(nameof(typeof(comp))) $(PSY.get_name(comp)), id $(IS.get_id(comp))) " *
+                "has reduction code $code but no flow column",
+            ),
+        )
+    end
+    return _BRANCH_REDUCTION_REASONS[code]
+end
+
+function _read_reduction_table(o::LoadedOutputs)
+    return IS.open_attachment(
+        PMC.read_branch_reductions,
+        get_reader(o),
+        get_model_name(o),
+        NETWORK_FACTORS_ATTACHMENT,
+    )::PMC.BranchReductionTable
+end
+
+"""
+Reason code name of a branch that has no flow column. `table` holds the reductions of the
+`network_factors` attachment.
+"""
+function _coverage_reason(
+    table::PMC.BranchReductionTable,
+    comp::PSY.ACTransmission,
+)
+    return _reason_string(_reduction_code(table, comp), _branch_label(comp), comp)
+end
+
+function _coverage_reason(o::LoadedOutputs, comp::PSY.ACTransmission)
+    return _coverage_reason(_read_reduction_table(o), comp)
+end
+
+function _coverage_rows(
+    labels::Set{String},
+    table::PMC.BranchReductionTable,
+    comp::PSY.ACTransmission,
+)
+    label = _branch_label(comp)
+    reason = ""
+    status = "computed"
+    if !(label in labels)
+        status = "reduced"
+        reason = _coverage_reason(table, comp)
+    end
+    return [(string(nameof(typeof(comp))), PSY.get_name(comp), status, reason)]
+end
+
+function _coverage_rows(
+    labels::Set{String},
+    table::PMC.BranchReductionTable,
+    comp::PSY.ThreeWindingTransformer,
+)
+    rows = Tuple{String, String, String, String}[]
+    for k in 1:3
+        label = _branch_label(comp) * "__winding_$k"
+        status = "computed"
+        reason = ""
+        if !(label in labels)
+            status = "reduced"
+            reason = _reason_string(_reduction_code(table, comp, k), label, comp)
+        end
+        push!(
+            rows,
+            (string(nameof(typeof(comp))), PSY.get_name(comp) * "__winding_$k",
+                status, reason),
+        )
+    end
+    return rows
+end
+
+"""
+Return a `DataFrame` with columns `type`, `name`, `status`, and `reason`: one row per AC
+branch of the attached system, sorted by `(type, name)`. `status` is `"computed"` when
+the factors of the model give the branch a flow column, else `"reduced"`, and `reason` names
+the reduction that removed it (`"RADIAL"`, `"ZERO_IMPEDANCE"`, `"WARD"`, or
+`"NOT_IN_NETWORK"`; `""` for a computed branch). A three-winding transformer has one row per
+winding, named `<name>__winding_<k>`.
+
+Throw `ArgumentError` when the model has no network factors (see [`load_network_factors`](@ref)).
+"""
+function network_flow_coverage(o::LoadedOutputs)
+    frame = _branch_flow_frame(o)
+    labels = Set{String}(names(frame))
+    table = _read_reduction_table(o)
+    rows = Tuple{String, String, String, String}[]
+    for comp in PSY.get_components(PSY.ACTransmission, IS.get_source_data(o))
+        append!(rows, _coverage_rows(labels, table, comp))
+    end
+    sort!(rows)
+    return DataFrame(;
+        type = String[r[1] for r in rows],
+        name = String[r[2] for r in rows],
+        status = String[r[3] for r in rows],
+        reason = String[r[4] for r in rows],
+    )
+end
+
 function _branch_flow_column(
     out::LoadedOutputs,
     comp::PSY.ACTransmission,
@@ -257,7 +377,8 @@ function _branch_flow_column(
     if !hasproperty(frame, label)
         throw(
             NoOutputError(
-                "$label has no row in the network factors of model $(get_model_name(out))",
+                "$label has no row in the network factors of model " *
+                "$(get_model_name(out)): reduction reason $(_coverage_reason(out, comp))",
             ),
         )
     end
