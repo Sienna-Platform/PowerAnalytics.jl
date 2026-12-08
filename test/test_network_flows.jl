@@ -84,3 +84,10 @@ end
     @test PSY.get_system_uuid(IS.get_source_data(out)) ==
           Base.UUID(IS.get_source_data_uuid(PA.get_model(out)))
 end
+
+@testset "load_outputs keeps the UUID of a user-passed system" begin
+    dir = write_synthetic_outputs(mktempdir(), test_nf_sys)
+    uuid = PSY.get_system_uuid(test_nf_sys)
+    out = load_outputs(dir, test_nf_sys)
+    @test PSY.get_system_uuid(IS.get_source_data(out)) == uuid
+end

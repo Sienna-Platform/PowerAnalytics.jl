@@ -8,7 +8,8 @@ function _network_resolution(o::LoadedOutputs)
     if !haskey(settings, "network_resolution")
         throw(ArgumentError("model $name has no network_resolution in its settings"))
     end
-    return _check_network_resolution(settings["network_resolution"], name)
+    _check_network_resolution(settings["network_resolution"], name)
+    return
 end
 
 function _check_network_resolution(value::AbstractString, name::String)
@@ -27,7 +28,7 @@ function _check_network_resolution(value::AbstractString, name::String)
             ),
         )
     end
-    return String(value)
+    return
 end
 
 function _check_network_resolution(value, name::String)
@@ -144,5 +145,5 @@ function load_network_factors(o::LoadedOutputs)
     factor_uuid = PMC.get_system_uuid(PMC.get_core(factors))
     _check_system_uuid(factor_uuid, Base.UUID(IS.get_source_data_uuid(model)), name)
     _check_system_uuid(factor_uuid, PSY.get_system_uuid(IS.get_source_data(o)), name)
-    return factors
+    return factors::PMC.BranchFactors
 end
