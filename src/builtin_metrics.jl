@@ -107,6 +107,9 @@ export calc_active_power,
     calc_stored_energy,
     calc_load_from_storage,
     calc_active_power_forecast,
+    calc_active_power_in_forecast,
+    calc_active_power_out_forecast,
+    calc_power_output,
     calc_load_forecast,
     calc_system_load_forecast,
     calc_system_load_from_storage,
@@ -120,6 +123,7 @@ export calc_active_power,
     calc_total_cost,
     calc_discharge_cycles,
     calc_system_slack_up,
+    calc_system_slack_down,
     calc_is_slack_up,
     calc_sum_objective_value,
     calc_sum_solve_time,
@@ -132,6 +136,9 @@ const ENERGY_VARIABLE_KEY = VariableName("EnergyVariable")
 
 "Encoded key for the system balance slack up variable, defined in PowerOperationsModels."
 const SYSTEM_SLACK_UP_KEY = VariableName("SystemBalanceSlackUp")
+
+"Encoded key for the system balance slack down variable, defined in PowerOperationsModels."
+const SYSTEM_SLACK_DOWN_KEY = VariableName("SystemBalanceSlackDown")
 
 "Encoded key for the active power forecast parameter, defined in PowerOperationsModels."
 const ACTIVE_POWER_FORECAST_PARAMETER_KEY = ParameterName("ActivePowerTimeSeriesParameter")
@@ -178,6 +185,36 @@ const calc_load_from_storage = compose_metrics(
 const calc_active_power_forecast = make_component_metric_from_entry(
     "ActivePowerForecast",
     ACTIVE_POWER_FORECAST_PARAMETER_KEY,
+)
+
+"""
+Fetch the forecast active power input of the specified `ComponentSelector` from
+`ActivePowerInTimeSeriesParameter`, defined in PowerOperationsModels. Use it for a `Source`
+whose input a time series fixes.
+"""
+const calc_active_power_in_forecast = make_component_metric_from_entry(
+    "ActivePowerInForecast",
+    ParameterName("ActivePowerInTimeSeriesParameter"),
+)
+
+"""
+Fetch the forecast active power output of the specified `ComponentSelector` from
+`ActivePowerOutTimeSeriesParameter`, defined in PowerOperationsModels. Use it for a `Source`
+whose output a time series fixes.
+"""
+const calc_active_power_out_forecast = make_component_metric_from_entry(
+    "ActivePowerOutForecast",
+    ParameterName("ActivePowerOutTimeSeriesParameter"),
+)
+
+"""
+Fetch the active power output of the specified `ComponentSelector` from the `PowerOutput`
+auxiliary variable. PowerOperationsModels computes it for formulations that have no
+`ActivePowerVariable`.
+"""
+const calc_power_output = make_component_metric_from_entry(
+    "PowerOutput",
+    AuxVariableName("PowerOutput"),
 )
 
 "Fetch the forecast active load of the specified `ComponentSelector`"
@@ -364,6 +401,20 @@ buses would silently produce wrong numbers under an area-balance model. The defa
 const calc_system_slack_up = make_system_indexed_metric(
     "SystemSlackUp",
     SYSTEM_SLACK_UP_KEY,
+)
+
+"""
+Calculate the system balance slack down over the given `ComponentSelector`.
+
+The optimization model indexes this entry by its reference buses, or by `PSY.Area` under an
+area-balance network model, so the selector must name those index members —
+`make_selector(PSY.ACBus)` or `make_selector(PSY.Area)`. There is no default: assuming
+buses would silently produce wrong numbers under an area-balance model. The default
+`component_agg_fn` of `sum` collapses the selection into the system-wide total.
+"""
+const calc_system_slack_down = make_system_indexed_metric(
+    "SystemSlackDown",
+    SYSTEM_SLACK_DOWN_KEY,
 )
 
 """

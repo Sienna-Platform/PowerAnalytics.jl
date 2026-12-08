@@ -108,20 +108,20 @@ function _entry_frame(
     start_time,
     len,
 ) where {T}
-    d = IS.get_dataset(get_model(o), get_name(entry), string(nameof(T)), "")
-    return _wide_frame(o, d, start_time, len)
+    name = get_name(entry) * COMPONENT_NAME_DELIMITER * string(nameof(T))
+    return _wide_frame(o, _find_dataset(o, name), start_time, len)
 end
 
-function _find_dataset(o::LoadedOutputs, key::AbstractNamedKey)
+function _find_dataset(o::LoadedOutputs, name::AbstractString)
     datasets = IS.get_datasets(get_model(o))
-    i = findfirst(d -> IS.dataset_name(d) == get_name(key), datasets)
+    i = findfirst(d -> IS.dataset_name(d) == name, datasets)
     if isnothing(i)
-        throw(
-            NoOutputError("model $(get_model_name(o)) has no dataset $(get_name(key))"),
-        )
+        throw(NoOutputError("model $(get_model_name(o)) has no dataset $name"))
     end
     return datasets[i]
 end
+
+_find_dataset(o::LoadedOutputs, key::AbstractNamedKey) = _find_dataset(o, get_name(key))
 
 function _labels(o::LoadedOutputs, d, axis::IS.ComponentAxis)
     data = IS.read_axis_data(get_reader(o), get_model_name(o), IS.axis_name(axis))

@@ -229,7 +229,7 @@ function _compute_component_timed_helper(metric::ComponentSelectorTimedMetric,
     outputs::IS.Outputs,
     comp::Union{Component, ComponentSelector};
     kwargs...)
-    val = get_eval_fn(metric)(outputs, comp; kwargs...)
+    val = get_eval_fn(metric)(outputs, comp; _resolve_window_kwargs(outputs, kwargs)...)
     _compute_meta_timed!(val, metric, outputs)
     colmetadata!(val, 2, "components", [comp]; style = :note)
     return val
@@ -268,9 +268,12 @@ component's name.
  - `metric::ComponentTimedMetric`: the metric to compute
  - `outputs::IS.Outputs`: the outputs from which to fetch data
  - `comp::Component`: the component on which to compute the metric
- - `start_time::Union{Nothing, DateTime} = nothing`: the time at which the resulting time
-   series should begin
- - `len::Union{Int, Nothing} = nothing`: the number of steps in the resulting time series
+ - `initial_time::Union{Nothing, DateTime} = nothing`: the time at which the resulting
+   time series should begin. It must be one of the realized timestamps of the outputs.
+ - `horizon::Union{Nothing, Integer, Dates.Period} = nothing`: the length of the resulting time
+   series, as a number of time steps or a fixed period. The window must end within the
+   realized timestamps of the outputs.
+   `start_time` and `len` (a number of time steps) are also accepted.
 
 See also: [`compute`](@ref) unified function documentation
 """
@@ -287,9 +290,12 @@ available.
  - `metric::CustomTimedMetric`: the metric to compute
  - `outputs::IS.Outputs`: the outputs from which to fetch data
  - `comp::Component`: the component on which to compute the metric
- - `start_time::Union{Nothing, DateTime} = nothing`: the time at which the resulting time
-   series should begin
- - `len::Union{Int, Nothing} = nothing`: the number of steps in the resulting time series
+ - `initial_time::Union{Nothing, DateTime} = nothing`: the time at which the resulting
+   time series should begin. It must be one of the realized timestamps of the outputs.
+ - `horizon::Union{Nothing, Integer, Dates.Period} = nothing`: the length of the resulting time
+   series, as a number of time steps or a fixed period. The window must end within the
+   realized timestamps of the outputs.
+   `start_time` and `len` (a number of time steps) are also accepted.
 
 See also: [`compute`](@ref) unified function documentation
 """
@@ -306,14 +312,17 @@ a `DataFrame` with a `DateTime` column and a data column.
 # Arguments
  - `metric::SystemTimedMetric`: the metric to compute
  - `outputs::IS.Outputs`: the outputs from which to fetch data
- - `start_time::Union{Nothing, DateTime} = nothing`: the time at which the resulting time
-   series should begin
- - `len::Union{Int, Nothing} = nothing`: the number of steps in the resulting time series
+ - `initial_time::Union{Nothing, DateTime} = nothing`: the time at which the resulting
+   time series should begin. It must be one of the realized timestamps of the outputs.
+ - `horizon::Union{Nothing, Integer, Dates.Period} = nothing`: the length of the resulting time
+   series, as a number of time steps or a fixed period. The window must end within the
+   realized timestamps of the outputs.
+   `start_time` and `len` (a number of time steps) are also accepted.
 
 See also: [`compute`](@ref) unified function documentation
 """
 function compute(metric::SystemTimedMetric, outputs::IS.Outputs; kwargs...)
-    val = get_eval_fn(metric)(outputs; kwargs...)
+    val = get_eval_fn(metric)(outputs; _resolve_window_kwargs(outputs, kwargs)...)
     _compute_meta_timed!(val, metric, outputs)
     return val
 end
@@ -404,16 +413,21 @@ marked as not available.
  - `outputs::IS.Outputs`: the outputs from which to fetch data
  - `selector::ComponentSelector`: the `ComponentSelector` on whose subselectors to compute
    the metric
- - `start_time::Union{Nothing, DateTime} = nothing`: the time at which the resulting time
-   series should begin
- - `len::Union{Int, Nothing} = nothing`: the number of steps in the resulting time series
+ - `initial_time::Union{Nothing, DateTime} = nothing`: the time at which the resulting
+   time series should begin. It must be one of the realized timestamps of the outputs.
+ - `horizon::Union{Nothing, Integer, Dates.Period} = nothing`: the length of the resulting time
+   series, as a number of time steps or a fixed period. The window must end within the
+   realized timestamps of the outputs.
+   `start_time` and `len` (a number of time steps) are also accepted.
 
 See also: [`compute`](@ref) unified function documentation
 """
 function compute(metric::ComponentTimedMetric, outputs::IS.Outputs,
     selector::ComponentSelector; kwargs...)
     subents = get_groups(selector, outputs)
-    subcomputations = [_compute_one(metric, outputs, sub; kwargs...) for sub in subents]
+    window_kwargs = _resolve_window_kwargs(outputs, kwargs)
+    subcomputations =
+        [_compute_one(metric, outputs, sub; window_kwargs...) for sub in subents]
     return hcat_timed_dfs(subcomputations...)
 end
 
