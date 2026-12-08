@@ -228,7 +228,7 @@ end
     cov = network_flow_coverage(red_out)
     @test any(==("reduced"), cov.status)
     for row in eachrow(cov)
-        br = PSY.get_component(PSY.ACTransmission, red_sys, row.name)
+        br = PSY.get_component(getfield(PSY, Symbol(row.type)), red_sys, row.name)
         @test row.status == _expected_status(red_nrd, br)
         if row.status == "reduced" && PSY.get_available(br)
             radial = haskey(

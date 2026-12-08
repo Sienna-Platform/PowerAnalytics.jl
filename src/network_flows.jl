@@ -267,10 +267,14 @@ end
 
 function _reason_string(code::Int, label::String, comp::PSY.ACTransmission)
     if !haskey(_BRANCH_REDUCTION_REASONS, code)
+        detail = "reduction code $code"
+        if code == PMC.BRANCH_REDUCTION_HAS_ARC
+            detail = "reduction code HAS_ARC ($code)"
+        end
         throw(
             ArgumentError(
                 "$label ($(nameof(typeof(comp))) $(PSY.get_name(comp)), id $(IS.get_id(comp))) " *
-                "has reduction code $code but no flow column",
+                "has $detail but no flow column",
             ),
         )
     end

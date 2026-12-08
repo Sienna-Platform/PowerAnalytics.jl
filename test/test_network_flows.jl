@@ -91,3 +91,44 @@ end
     out = load_outputs(dir, test_nf_sys)
     @test PSY.get_system_uuid(IS.get_source_data(out)) == uuid
 end
+
+function _reduction_table(code::Int, windings::UnitRange{Int})
+    return PA.PMC.BranchReductionTable(
+        Dict{Tuple{Int, Int}, Tuple{Int, Int}}((0, w) => (code, 0) for w in windings),
+    )
+end
+
+@testset "coverage rows name the reduction reason of a branch without a column" begin
+    line = PSY.Line(nothing)
+    label = PA._branch_label(line)
+    zero_z = _reduction_table(PA.PMC.BRANCH_REDUCTION_ZERO_IMPEDANCE, 0:0)
+    @test PA._coverage_rows(Set([label]), zero_z, line) ==
+          [("Line", PSY.get_name(line), "computed", "")]
+    @test PA._coverage_rows(Set{String}(), zero_z, line) ==
+          [("Line", PSY.get_name(line), "reduced", "ZERO_IMPEDANCE")]
+    has_arc = _reduction_table(PA.PMC.BRANCH_REDUCTION_HAS_ARC, 0:0)
+    @test_throws ArgumentError PA._coverage_rows(Set{String}(), has_arc, line)
+    msg = _error_message(() -> PA._coverage_rows(Set{String}(), has_arc, line))
+    @test occursin("HAS_ARC", msg)
+    @test occursin("no flow column", msg)
+end
+
+@testset "coverage rows of a three-winding transformer have one row per winding" begin
+    xfmr = PSY.ThreeWindingTransformer(nothing)
+    label = PA._branch_label(xfmr)
+    table = PA.PMC.BranchReductionTable(
+        Dict{Tuple{Int, Int}, Tuple{Int, Int}}(
+            (0, 1) => (PA.PMC.BRANCH_REDUCTION_HAS_ARC, 0),
+            (0, 2) => (PA.PMC.BRANCH_REDUCTION_WARD, 0),
+            (0, 3) => (PA.PMC.BRANCH_REDUCTION_NOT_IN_NETWORK, 0),
+        ),
+    )
+    rows = PA._coverage_rows(Set([label * "__winding_1"]), table, xfmr)
+    name = PSY.get_name(xfmr)
+    @test rows == [
+        ("ThreeWindingTransformer", name * "__winding_1", "computed", ""),
+        ("ThreeWindingTransformer", name * "__winding_2", "reduced", "WARD"),
+        ("ThreeWindingTransformer", name * "__winding_3", "reduced", "NOT_IN_NETWORK"),
+    ]
+    @test_throws ArgumentError PA._coverage_rows(Set{String}(), table, xfmr)
+end
