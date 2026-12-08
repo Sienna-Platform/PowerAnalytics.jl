@@ -30,6 +30,42 @@
       "unit_system": "NATURAL_UNITS",
       "units": "1",
       "component_type": "none"
+    },
+    "PowerFlowBranchActivePowerToFrom": {
+      "quantity_kind": "ActivePower",
+      "unit_system": "SYSTEM_BASE",
+      "units": "pu",
+      "component_type": "ACBranch"
+    },
+    "PowerFlowBranchReactivePowerFromTo": {
+      "quantity_kind": "ReactivePower",
+      "unit_system": "SYSTEM_BASE",
+      "units": "pu",
+      "component_type": "ACBranch"
+    },
+    "PowerFlowBranchReactivePowerToFrom": {
+      "quantity_kind": "ReactivePower",
+      "unit_system": "SYSTEM_BASE",
+      "units": "pu",
+      "component_type": "ACBranch"
+    },
+    "PowerFlowBranchActivePowerLoss": {
+      "quantity_kind": "ActivePower",
+      "unit_system": "SYSTEM_BASE",
+      "units": "pu",
+      "component_type": "ACBranch"
+    },
+    "PowerFlowLossFactors": {
+      "quantity_kind": "Fraction",
+      "unit_system": "NATURAL_UNITS",
+      "units": "1",
+      "component_type": "ACBus"
+    },
+    "PowerFlowVoltageStabilityFactors": {
+      "quantity_kind": "Fraction",
+      "unit_system": "NATURAL_UNITS",
+      "units": "1",
+      "component_type": "ACBus"
     }
   }
 }
