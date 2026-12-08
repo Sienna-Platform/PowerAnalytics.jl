@@ -42,6 +42,21 @@ end
 
 export check_power_convention, QuantityKind
 
+\"\"\"
+Path of the power quantity registry: the entry names, quantity kinds, unit systems, units, and
+component types that producers write.
+\"\"\"
+const QUANTITIES_PATH = joinpath(@__DIR__, "schemas", "quantities.json")
+
+\"\"\"
+    quantities()::Dict{String, Any}
+
+Read the power quantity registry at [`QUANTITIES_PATH`](@ref).
+\"\"\"
+quantities()::Dict{String, Any} = JSON.parsefile(QUANTITIES_PATH; dicttype = Dict{String, Any})
+
+export QUANTITIES_PATH, quantities
+
 """
 
 function generate(index::AbstractString, name::AbstractString, definitions::AbstractString)
@@ -69,4 +84,9 @@ generate(
     joinpath("power", "openapi-outputs-power.json"),
     "PowerOutputSchemas",
     CODEC_DEFINITIONS * CONVENTION_DEFINITIONS,
+)
+cp(
+    joinpath(SCHEMAS, "power", "quantities.json"),
+    joinpath(REPO, "PowerOutputSchemas.jl", "src", "schemas", "quantities.json");
+    force = true,
 )

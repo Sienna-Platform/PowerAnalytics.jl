@@ -82,3 +82,12 @@ end
         doc,
     )
 end
+
+@testset "quantities registry ships with the package" begin
+    registry = PowerOutputSchemas.quantities()
+    entry = registry["entries"]["PowerFlowActivePowerInjection"]
+    @test entry["component_type"] == "ACBus"
+    @test entry["unit_system"] == "SYSTEM_BASE"
+    source = joinpath(dirname(dirname(@__DIR__)), "schemas", "outputs", "power", "quantities.json")
+    @test registry == JSON.parsefile(source; dicttype = Dict{String, Any})
+end
