@@ -109,7 +109,7 @@ function write_synthetic_outputs(
     nan_execution::Int = 0,
     settings::Dict{String, Any} = Dict{String, Any}(),
     with_phase_shifter_angle::Bool = false,
-    attachments::Vector{IS.OutputsAttachment} = IS.OutputsAttachment[],
+    attachments::Vector{IS.OutputAttachment} = IS.OutputAttachment[],
 )
     start = FIXTURE_START
     hour = Dates.Hour(1)
@@ -185,6 +185,7 @@ function write_synthetic_outputs(
         if with_base_power
             model_settings["base_power"] = FIXTURE_BASE_POWER
         end
+        model_settings["network_resolution"] = "nodal"
         merge!(model_settings, settings)
         push!(
             doc_models,

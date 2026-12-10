@@ -48,7 +48,10 @@ function get_base_power(o::LoadedOutputs)
 end
 
 function _open_reader(directory::AbstractString)
-    reader = IS.open_outputs_reader(directory)
+    reader = IS.open_outputs_reader(
+        directory;
+        check = PowerOutputSchemas.check_power_convention,
+    )
     status = IS.get_status(IS.get_document(reader))
     if status == IS.Simulation.RunStatus.FAILED
         throw(ArgumentError("outputs in $directory have status $status"))

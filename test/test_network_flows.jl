@@ -42,17 +42,17 @@ end
 end
 
 @testset "attachment format and version checks" begin
-    good = IS.OutputsAttachment(;
+    good = IS.OutputAttachment(;
         name = "network_factors", format = "power_network_factors", format_version = 1)
     @test PA._check_attachment_format(good, "m") === nothing
-    bad_format = IS.OutputsAttachment(;
+    bad_format = IS.OutputAttachment(;
         name = "network_factors", format = "other", format_version = 1)
     @test_throws ArgumentError PA._check_attachment_format(bad_format, "m")
     @test occursin(
         "other",
         _error_message(() -> PA._check_attachment_format(bad_format, "m")),
     )
-    bad_version = IS.OutputsAttachment(;
+    bad_version = IS.OutputAttachment(;
         name = "network_factors", format = "power_network_factors", format_version = 2)
     @test_throws ArgumentError PA._check_attachment_format(bad_version, "m")
 end

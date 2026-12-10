@@ -30,6 +30,7 @@ import Statistics: mean
 import DataFrames
 import DataFrames: DataFrame, metadata, metadata!, colmetadata, colmetadata!
 import YAML
+import PowerOutputSchemas
 import DataStructures: SortedDict
 import PowerSystems
 import PowerSystems:

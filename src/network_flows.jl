@@ -48,7 +48,7 @@ function _has_dataset(model::IS.OutputsModel, entry_type::String)
     return false
 end
 
-function _check_attachment_format(a::IS.OutputsAttachment, model_name::String)
+function _check_attachment_format(a::IS.OutputAttachment, model_name::String)
     if IS.get_format(a) != NETWORK_FACTORS_FORMAT
         throw(
             ArgumentError(
