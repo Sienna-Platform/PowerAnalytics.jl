@@ -2,16 +2,16 @@ test_nf_sys = PSB.build_system(PSB.PSITestSystems, "c_sys5")
 
 const _NF_NODAL = Dict{String, Any}("network_resolution" => "nodal")
 
-@testset "load_network_factors refuses an aggregate model" begin
+@testset "load_network_factors refuses a $value model" for value in ("area", "system")
     dir = write_synthetic_outputs(
         mktempdir(), test_nf_sys;
-        settings = Dict{String, Any}("network_resolution" => "aggregate"),
+        settings = Dict{String, Any}("network_resolution" => value),
     )
     out = load_outputs(dir)
     @test_throws ArgumentError load_network_factors(out)
     msg = _error_message(() -> load_network_factors(out))
     @test occursin("network_resolution", msg)
-    @test occursin("aggregate", msg)
+    @test occursin("no branch flows", msg)
 end
 
 @testset "load_network_factors refuses a model without network_resolution" begin

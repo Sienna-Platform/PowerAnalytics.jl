@@ -13,18 +13,18 @@ function _network_resolution(o::LoadedOutputs)
 end
 
 function _check_network_resolution(value::AbstractString, name::String)
-    if value == "aggregate"
+    if value in ("area", "system")
         throw(
             ArgumentError(
-                "model $name has network_resolution \"aggregate\": it has no branch flows, " *
+                "model $name has network_resolution \"$value\": it has no branch flows, " *
                 "so it has no network factors",
             ),
         )
     elseif value != "nodal"
         throw(
             ArgumentError(
-                "model $name has network_resolution \"$value\", expected \"nodal\" " *
-                "or \"aggregate\"",
+                "model $name has network_resolution \"$value\", expected \"nodal\", " *
+                "\"area\", or \"system\"",
             ),
         )
     end
@@ -106,7 +106,7 @@ end
 Read the branch factors that the model of `o` carries in its `network_factors` attachment.
 
 Throw `ArgumentError` when:
-- the model settings have no `network_resolution`, or it is `"aggregate"`;
+- the model settings have no `network_resolution`, or it is `"area"` or `"system"`;
 - the model holds a `PhaseShifterAngle` dataset (variable phase shifters are not supported);
 - the model is nodal but declares no `network_factors` attachment;
 - the attachment format or version is not `"power_network_factors"` version 1, or the factor

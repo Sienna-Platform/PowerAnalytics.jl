@@ -48,9 +48,9 @@ end
         @test isapprox(df[!, label], expected[:, j]; rtol = 1e-9)
     end
 
-    @test IS.get_settings(PA.get_model(out))["network_resolution"] == "aggregate"
+    @test IS.get_settings(PA.get_model(out))["network_resolution"] == "system"
     @test_throws ArgumentError load_network_factors(out)
-    @test occursin("aggregate", _error_message(() -> load_network_factors(out)))
+    @test occursin("system", _error_message(() -> load_network_factors(out)))
     raw = JSON.parsefile(joinpath(IOM.get_output_dir(model), "outputs.json"))
     @test isnothing(PowerOutputSchemas.check_power_convention(raw))
 
