@@ -1,7 +1,7 @@
 {
   "$schema": "https://json-schema.org/draft/2020-12/schema",
   "type": "object",
-  "description": "Data that a domain adds to a model. The HDF5 group /<model name>/attachments/<attachment name> holds the data. This schema does not read the group contents. The format field tells a reader which layout the group has.",
+  "description": "Data that a domain adds to a model, in a layout that a dataset or a table cannot hold. Use a dataset for a dense array over the axes of the model. Use a table for 1-D columns of the same length. An attachment has no quantity_kind and no units, and a generic reader does not read it. The HDF5 group /<model name>/attachments/<attachment name> holds the data. This schema does not read the group contents. The format field tells a reader which layout the group has.",
   "required": [
     "name",
     "format",

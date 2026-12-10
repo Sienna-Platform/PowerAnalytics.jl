@@ -161,11 +161,11 @@ function _encode(value::ModelType)
 end
 Base.string(value::ModelType) = string(value.value)
 
-@doc "    NetworkResolution\n\nSpatial resolution of the model results. nodal means one power balance for each bus. aggregate means one power balance for the system or for each area."
+@doc "    NetworkResolution\n\nSpatial resolution of the model results. nodal means the model resolves injections at each bus, so branch flows and network factors can exist. The PTDF and area PTDF models are nodal. area means each area is one node, with flows only between areas. system means each synchronous subnetwork is one node, with no network flows."
 struct NetworkResolution
     value::String
     function NetworkResolution(value::String)
-        value in ("nodal","aggregate") || throw(ArgumentError("invalid NetworkResolution value $(repr(value))"))
+        value in ("nodal","area","system") || throw(ArgumentError("invalid NetworkResolution value $(repr(value))"))
         return new(value)
     end
 end
@@ -180,7 +180,7 @@ function _encode(value::NetworkResolution)
 end
 Base.string(value::NetworkResolution) = string(value.value)
 
-@doc "    PowerConventionModelsItemSettings\n\n- `base_power`: Base power of the system, in MVA.\n- `network_resolution`: Spatial resolution of the model results. nodal means one power balance for each bus. aggregate means one power balance for the system or for each area."
+@doc "    PowerConventionModelsItemSettings\n\n- `base_power`: Base power of the system, in MVA.\n- `network_resolution`: Spatial resolution of the model results. nodal means the model resolves injections at each bus, so branch flows and network factors can exist. The PTDF and area PTDF models are nodal. area means each area is one node, with flows only between areas. system means each synchronous subnetwork is one node, with no network flows."
 Base.@kwdef struct PowerConventionModelsItemSettings
     base_power::Float64
     network_resolution::NetworkResolution
