@@ -9,5 +9,5 @@ The convention has five lists:
 - `Kind`: `single`, `simulation`, `power_flow`, `security_analysis`.
 - `ModelType`: `decision`, `emulation`, `power_flow`, `security_analysis`.
 - `QuantityKind`: a copy of the quantity kinds in SiennaSchemas `Core/units.json`.
-- `NetworkResolution`: `nodal`, `aggregate`. Each model must set `settings.network_resolution`.
+- `NetworkResolution`: `nodal`, `area`, `system`. Each model must set `settings.network_resolution`.
 - `AttachmentFormat`: `power_network_factors`.

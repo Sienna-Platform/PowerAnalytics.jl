@@ -35,7 +35,7 @@ const REJECTED = [
     ("settings without network_resolution",
         doc -> delete!(first_model(doc)["settings"], "network_resolution")),
     ("network_resolution outside the list",
-        doc -> first_model(doc)["settings"]["network_resolution"] = "zonal"),
+        doc -> first_model(doc)["settings"]["network_resolution"] = "aggregate"),
     ("network_resolution that is a boolean",
         doc -> first_model(doc)["settings"]["network_resolution"] = true),
     ("attachment format outside the power list",
@@ -69,9 +69,10 @@ end
     @test isnothing(PowerOutputSchemas.check_power_convention(doc))
 end
 
-@testset "network_resolution aggregate follows the power convention" begin
+@testset "network_resolution $value follows the power convention" for value in
+                                                                        ("area", "system")
     doc = load_fixture("single")
-    first_model(doc)["settings"]["network_resolution"] = "aggregate"
+    first_model(doc)["settings"]["network_resolution"] = value
     @test isnothing(PowerOutputSchemas.check_power_convention(doc))
 end
 

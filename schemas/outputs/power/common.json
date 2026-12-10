@@ -76,9 +76,10 @@
     "NetworkResolution": {
       "enum": [
         "nodal",
-        "aggregate"
+        "area",
+        "system"
       ],
-      "description": "Spatial resolution of the model results. nodal means one power balance for each bus. aggregate means one power balance for the system or for each area."
+      "description": "Spatial resolution of the model results. nodal means the model resolves injections at each bus, so branch flows and network factors can exist. The PTDF and area PTDF models are nodal. area means each area is one node, with flows only between areas. system means each synchronous subnetwork is one node, with no network flows."
     }
   }
 }

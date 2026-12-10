@@ -79,7 +79,7 @@
       "items": {
         "$ref": "Attachment.json"
       },
-      "description": "Data groups that a domain adds to the model, for example a factor table that a reader uses to calculate more values. Attachment names are unique in the model."
+      "description": "Data groups that a domain adds to the model, for example branch factor data that a reader uses to calculate more values. Attachment names are unique in the model."
     }
   },
   "if": {
