@@ -8,6 +8,9 @@
   "paths": {},
   "components": {
     "schemas": {
+      "Attachment": {
+        "$ref": "Attachment.json"
+      },
       "Axis": {
         "$ref": "Axis.json"
       },

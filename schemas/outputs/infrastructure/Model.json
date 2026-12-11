@@ -72,6 +72,14 @@
         "$ref": "Table.json"
       },
       "description": "Sets of 1-D columns of the model. The columns of a table have the same length and can have different element types. For example, optimizer_stats has one row for each solve, with the columns objective_value and solve_time."
+    },
+    "attachments": {
+      "type": "array",
+      "default": [],
+      "items": {
+        "$ref": "Attachment.json"
+      },
+      "description": "Data groups that a domain adds to the model, for example branch factor data that a reader uses to calculate more values. Attachment names are unique in the model."
     }
   },
   "if": {

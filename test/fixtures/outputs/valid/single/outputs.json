@@ -19,6 +19,7 @@
       "supports_realized_values_post_calculation": false,
       "settings": {
         "base_power": 100.0,
+        "network_resolution": "nodal",
         "horizon": "P2D",
         "interval": "P1D",
         "resolution": "PT1H",

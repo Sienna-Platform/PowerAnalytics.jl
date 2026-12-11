@@ -31,8 +31,9 @@ const CONVENTION_DEFINITIONS = """
     check_power_convention(document::AbstractDict)
 
 Check the vocabulary fields of a parsed outputs document against the power convention.
-Throw `SchemaValidationError` when `kind`, a `model_type`, or a `quantity_kind` is not in
-the power lists. Return `nothing` otherwise.
+Throw `SchemaValidationError` when `kind`, a `model_type`, a `quantity_kind`, a
+`network_resolution`, or an attachment `format` is not in the power lists, or when a model has
+no `base_power` or `network_resolution` setting. Return `nothing` otherwise.
 \"\"\"
 function check_power_convention(document::AbstractDict)
     decode(PowerConvention, document)
@@ -40,6 +41,21 @@ function check_power_convention(document::AbstractDict)
 end
 
 export check_power_convention, QuantityKind
+
+\"\"\"
+Path of the power quantity registry: the entry names, quantity kinds, unit systems, units, and
+component types that producers write.
+\"\"\"
+const QUANTITIES_PATH = joinpath(@__DIR__, "schemas", "quantities.json")
+
+\"\"\"
+    quantities()::Dict{String, Any}
+
+Read the power quantity registry at [`QUANTITIES_PATH`](@ref).
+\"\"\"
+quantities()::Dict{String, Any} = JSON.parsefile(QUANTITIES_PATH; dicttype = Dict{String, Any})
+
+export QUANTITIES_PATH, quantities
 
 """
 
@@ -68,4 +84,9 @@ generate(
     joinpath("power", "openapi-outputs-power.json"),
     "PowerOutputSchemas",
     CODEC_DEFINITIONS * CONVENTION_DEFINITIONS,
+)
+cp(
+    joinpath(SCHEMAS, "power", "quantities.json"),
+    joinpath(REPO, "PowerOutputSchemas.jl", "src", "schemas", "quantities.json");
+    force = true,
 )

@@ -6,10 +6,13 @@
     "models": { "items": { "properties": {
       "model_type": { "$ref": "common.json#/$defs/ModelType" },
       "settings": {
-        "required": ["base_power"],
-        "properties": { "base_power": {
-          "type": "number", "exclusiveMinimum": 0,
-          "description": "Base power of the system, in MVA." } } },
+        "required": ["base_power", "network_resolution"],
+        "properties": {
+          "base_power": { "type": "number", "exclusiveMinimum": 0,
+            "description": "Base power of the system, in MVA." },
+          "network_resolution": { "$ref": "common.json#/$defs/NetworkResolution" } } },
+      "attachments": { "items": { "properties": {
+        "format": { "$ref": "common.json#/$defs/AttachmentFormat" } } } },
       "datasets": { "items": { "properties": {
         "quantity_kind": { "$ref": "common.json#/$defs/QuantityKind" } } } },
       "tables": { "items": { "properties": { "columns": { "items": { "properties": {

@@ -19,6 +19,12 @@
       },
       "ModelType": {
         "$ref": "common.json#/$defs/ModelType"
+      },
+      "AttachmentFormat": {
+        "$ref": "common.json#/$defs/AttachmentFormat"
+      },
+      "NetworkResolution": {
+        "$ref": "common.json#/$defs/NetworkResolution"
       }
     }
   }

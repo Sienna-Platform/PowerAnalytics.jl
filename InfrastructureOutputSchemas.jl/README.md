@@ -23,6 +23,10 @@ document =
 
 In the document, `models` and `axes` are arrays. Each model has a `name`. A dataset lists axis names in `axes`.
 
+A model can list `attachments`. Each attachment names an HDF5 group `/<model name>/attachments/<attachment name>`. The schema checks the `name`, `format`, and `format_version` fields. It does not check the group contents or that names are unique; InfrastructureSystems checks the names.
+
+Use an attachment only for data that a dataset or a table cannot hold. A dense array over the axes of the model is a dataset. A set of 1-D columns of the same length is a table. An attachment has no quantity kind and no units, and the generic reader does not read it. Each attachment format needs a reader that knows its layout.
+
 A `time`, `execution`, or `horizon` axis has its kind as its name. A `component` axis has the `component_type` values joined with `__` as its name. If `subset` exists, the name ends with `__subset`. A `label` axis has its `name` field as its name.
 
 ## Unit systems
