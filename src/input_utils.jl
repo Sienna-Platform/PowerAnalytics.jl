@@ -49,6 +49,18 @@ struct ExpressionName <: AbstractNamedKey
     name::String
 end
 
+"""
+The dual of an output constraint, named by its entry-type name rather than by the type itself.
+
+The dual is read in natural units: a dual of a power constraint is in USD/MWh. A dual keeps
+the sign the solver gave it.
+
+See also: [`VariableName`](@ref)
+"""
+struct DualName <: AbstractNamedKey
+    name::String
+end
+
 get_name(key::AbstractNamedKey) = key.name
 
 "Pull `comp`'s column out of a wide output frame, erroring with context when it is absent."
@@ -68,8 +80,8 @@ end
 """
 Fetch one `Component`'s column of raw model outputs.
 
-`entry` is a [`VariableName`](@ref), [`AuxVariableName`](@ref), [`ParameterName`](@ref), or
-[`ExpressionName`](@ref).
+`entry` is a [`VariableName`](@ref), [`AuxVariableName`](@ref), [`ParameterName`](@ref),
+[`ExpressionName`](@ref), or [`DualName`](@ref).
 """
 function read_component_output(
     outputs::IS.Outputs,
