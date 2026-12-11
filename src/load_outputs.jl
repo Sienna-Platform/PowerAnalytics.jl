@@ -48,7 +48,10 @@ function get_base_power(o::LoadedOutputs)
 end
 
 function _open_reader(directory::AbstractString)
-    reader = IS.open_outputs_reader(directory)
+    reader = IS.open_outputs_reader(
+        directory;
+        check = PowerOutputSchemas.check_power_convention,
+    )
     status = IS.get_status(IS.get_document(reader))
     if status == IS.Simulation.RunStatus.FAILED
         throw(ArgumentError("outputs in $directory have status $status"))
@@ -91,7 +94,10 @@ function load_outputs(directory::AbstractString; model::Union{Nothing, String} =
     uuid = IS.get_source_data_uuid(IS.get_model(reader, name))
     system_dir = joinpath(directory, IS.get_systems(doc)[uuid])
     sys = PSY.from_file(system_dir; time_series_read_only = true)
-    return _attach(reader, name, sys)
+    loaded = _attach(reader, name, sys)
+    # from_file mints a new UUID; the factor data and the document name the source UUID.
+    PSY.set_system_uuid!(sys, Base.UUID(uuid))
+    return loaded
 end
 
 """

@@ -52,7 +52,8 @@ outputs for analysis.
 - **Do not** parse `outputs.json` or open `outputs.h5` in a consumer. A missing read capability
   belongs in IS `src/outputs/reader.jl`, so every consumer gets it.
 - **Do not** make a consumer depend on the producer (POM, PowerFlows, ...) to read its outputs.
-- PowerAnalytics depends on neither schema package. It reaches the format only through IS.
+- PowerAnalytics depends on PowerOutputSchemas to check the power convention when it loads
+  outputs. It reaches the format itself only through IS.
 
 ## Architecture & `src/` layout
 

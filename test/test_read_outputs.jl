@@ -158,17 +158,9 @@ end
     @test PA.to_natural_units(Int[1, 2], dataset, 2.5, "model") == [2.5, 5.0]
 end
 
-@testset "read_key_wide reads NU values from a model without base_power" begin
+@testset "load_outputs rejects a model without base_power before any read" begin
     dir = write_synthetic_outputs(mktempdir(), test_ro_sys; with_base_power = false)
-    out = load_outputs(dir)
-    df = PA.read_key_wide(
-        out, PA.ExpressionName("ProductionCostExpression__ThermalStandard"),
-    )
-    label = first(_fixture_labels(test_ro_sys, PSY.ThermalStandard))
-    @test df[1, label] == _fixture_value("ProductionCostExpression", 1, 1, 1)
-    @test_throws ArgumentError PA.read_key_wide(
-        out, PA.VariableName("ActivePowerVariable__ThermalStandard"),
-    )
+    @test_throws Exception load_outputs(dir)
 end
 
 @testset "_window caps a read length of typemax(Int)" begin

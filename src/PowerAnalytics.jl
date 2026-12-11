@@ -14,6 +14,7 @@ export is_col_meta, set_col_meta, set_col_meta!, get_time_df, get_time_vec, get_
 export compute, compute_all, hcat_timed_dfs, aggregate_time, compose_metrics
 export NoOutputError, read_component_output, read_system_indexed_output
 export LoadedOutputs, load_outputs, to_natural_units
+export load_network_factors, network_flow_coverage
 export VariableName, AuxVariableName, ParameterName, ExpressionName
 export realized_timestamps, read_realized_key_wide
 export parse_generator_mapping_file, parse_injector_categories, parse_generator_categories
@@ -29,6 +30,7 @@ import Statistics: mean
 import DataFrames
 import DataFrames: DataFrame, metadata, metadata!, colmetadata, colmetadata!
 import YAML
+import PowerOutputSchemas
 import DataStructures: SortedDict
 import PowerSystems
 import PowerSystems:
@@ -40,6 +42,7 @@ import PowerSystems:
     rebuild_selector
 
 import InfrastructureSystems
+import PowerMatricesCore
 # These three resolve against both `System` and `IS.Outputs`; PowerSystems' own versions are
 # pure `System`-typed forwarders and would MethodError against outputs.
 import InfrastructureSystems: get_groups, get_component, get_components
@@ -48,6 +51,7 @@ import InteractiveUtils
 # ALIASES
 const PSY = PowerSystems
 const IS = InfrastructureSystems
+const PMC = PowerMatricesCore
 
 # DOCUMENTATION CONFIG
 using DocStringExtensions
@@ -61,6 +65,7 @@ using DocStringExtensions
 include("load_outputs.jl")
 include("output_units.jl")
 include("input_utils.jl")
+include("network_flows.jl")
 include("realized_outputs.jl")
 include("output_utils.jl")
 include("metrics.jl")

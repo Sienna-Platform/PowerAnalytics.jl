@@ -98,6 +98,8 @@ import
     ..rebuild_selector,
     ..DataFrame,
     ..DATETIME_COL,
+    .._network_branch_flow,
+    .._rating_violation,
     ...Selectors.all_loads,  # number of dots obtained by trial and error
     ...Selectors.all_storage
 export calc_active_power,
@@ -127,7 +129,9 @@ export calc_active_power,
     calc_is_slack_up,
     calc_sum_objective_value,
     calc_sum_solve_time,
-    calc_sum_bytes_alloc
+    calc_sum_bytes_alloc,
+    calc_network_branch_flow,
+    calc_rating_violation
 
 # Entries defined in PowerOperationsModels are named, not typed: PowerAnalytics reads the
 # outputs of power operations models without depending on the package that defines them.
@@ -467,4 +471,36 @@ const calc_sum_solve_time = make_outputs_metric_from_sum_optimizer_stat(
 const calc_sum_bytes_alloc = make_outputs_metric_from_sum_optimizer_stat(
     "SumBytesAlloc",
     "solve_bytes_alloc")
+
+"""
+Flow in MW of an AC branch, signed from the from-bus to the to-bus. Computed from the network
+factors attachment of the model and `ActivePowerBalance` of its buses. Use it with a
+selector of AC branches.
+
+The model must be a nodal, static-topology PTDF model with a `network_factors` attachment;
+otherwise the metric throws `ArgumentError` (see [`load_network_factors`](@ref)). A branch that
+a network reduction removed throws `NoOutputError` that names the reduction reason (see
+[`network_flow_coverage`](@ref)). A `ThreeWindingTransformer` is not supported yet and throws
+`NoOutputError`. Variable phase shifters are not supported.
+"""
+const calc_network_branch_flow = ComponentTimedMetric(;
+    name = "NetworkBranchFlow",
+    eval_fn = _network_branch_flow,
+)
+
+"""
+Rating violation in MW of an AC branch: `max(0, |flow| - rating)`, with the flow of
+[`calc_network_branch_flow`](@ref) and the static rating `PSY.get_rating(comp, PSY.MVA)`.
+`rating_b`, `rating_c`, and time-varying ratings are not used.
+
+The model must be a nodal, static-topology PTDF model with a `network_factors` attachment;
+otherwise the metric throws `ArgumentError` (see [`load_network_factors`](@ref)). A branch that
+a network reduction removed throws `NoOutputError` that names the reduction reason (see
+[`network_flow_coverage`](@ref)). A `ThreeWindingTransformer` is not supported yet and throws
+`NoOutputError`. Variable phase shifters are not supported.
+"""
+const calc_rating_violation = ComponentTimedMetric(;
+    name = "RatingViolation",
+    eval_fn = _rating_violation,
+)
 end

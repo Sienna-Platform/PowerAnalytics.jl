@@ -1,5 +1,5 @@
-import PowerOperationsModels
-const POM = PowerOperationsModels
+import JSON
+import PowerOutputSchemas
 
 # One decision model solved by POM, written to disk, then read back through PA.
 function _pom_outputs_template()
@@ -48,6 +48,12 @@ end
         @test isapprox(df[!, label], expected[:, j]; rtol = 1e-9)
     end
 
+    @test IS.get_settings(PA.get_model(out))["network_resolution"] == "system"
+    @test_throws ArgumentError load_network_factors(out)
+    @test occursin("system", _error_message(() -> load_network_factors(out)))
+    raw = JSON.parsefile(joinpath(IOM.get_output_dir(model), "outputs.json"))
+    @test isnothing(PowerOutputSchemas.check_power_convention(raw))
+
     computed = compute(calc_active_power, out, make_selector(PSY.ThermalStandard))
     @test computed[!, "DateTime"] == expected_times
     @test isapprox(
@@ -55,4 +61,24 @@ end
         vec(sum(expected; dims = 2));
         rtol = 1e-9,
     )
+end
+
+@testset "load_network_factors reads the factors of a POM PTDF model" begin
+    sys = PSB.build_system(PSB.PSITestSystems, "c_sys5")
+    template = POM.PowerOperationsProblemTemplate(POM.NetworkModel(POM.PTDFNetworkModel))
+    POM.set_device_model!(template, PSY.ThermalStandard, POM.ThermalBasicDispatch)
+    POM.set_device_model!(template, PSY.PowerLoad, POM.StaticPowerLoad)
+    POM.set_device_model!(template, PSY.Line, POM.StaticBranch)
+    model = POM.DecisionModel(
+        template,
+        sys;
+        optimizer = HiGHS.Optimizer,
+        horizon = Dates.Hour(24),
+    )
+    @test POM.build!(model; output_dir = mktempdir()) == IOM.ModelBuildStatus.BUILT
+    @test POM.solve!(model) == IOM.RunStatus.SUCCESSFULLY_FINALIZED
+
+    factors = load_network_factors(load_outputs(IOM.get_output_dir(model)))
+    expected = sort([IS.get_id(b) for b in PSY.get_components(PSY.ACBranch, sys)])
+    @test sort(PA.PMC.get_branch_ids(factors)) == expected
 end
