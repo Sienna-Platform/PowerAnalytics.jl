@@ -89,7 +89,7 @@ For emulation `e` is 1. Table values: `execution = 1:executions`, `objective = 1
 `ACBus` axis. `attachments` is declared in each model; the writer writes each one as an
 empty group.
 
-`with_base_power = false` leaves `base_power` out of the settings. `nan_execution = e` writes every
+`with_base_power = false` leaves `base_power` out of the settings. `with_network_resolution = false` leaves `network_resolution` out. `nan_execution = e` writes every
 execution but `e` and leaves the document RUNNING, so execution `e` reads back as the HDF5
 fill value (`NaN`).
 
@@ -106,6 +106,7 @@ function write_synthetic_outputs(
     status::Symbol = :success,
     models::Vector{String} = ["model"],
     with_base_power::Bool = true,
+    with_network_resolution::Bool = true,
     nan_execution::Int = 0,
     settings::Dict{String, Any} = Dict{String, Any}(),
     with_phase_shifter_angle::Bool = false,
@@ -185,7 +186,9 @@ function write_synthetic_outputs(
         if with_base_power
             model_settings["base_power"] = FIXTURE_BASE_POWER
         end
-        model_settings["network_resolution"] = "nodal"
+        if with_network_resolution
+            model_settings["network_resolution"] = "nodal"
+        end
         merge!(model_settings, settings)
         push!(
             doc_models,

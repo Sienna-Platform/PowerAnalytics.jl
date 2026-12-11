@@ -107,7 +107,6 @@ Read the branch factors that the model of `o` carries in its `network_factors` a
 
 Throw `ArgumentError` when:
 - the model settings have no `network_resolution`, or it is `"area"` or `"system"`;
-- the model holds a `PhaseShifterAngle` dataset (variable phase shifters are not supported);
 - the model is nodal but declares no `network_factors` attachment;
 - the attachment format or version is not `"power_network_factors"` version 1, or the factor
   data was built for a system other than the source system of the model or the system of `o`.
@@ -119,14 +118,6 @@ function load_network_factors(o::LoadedOutputs)
     model = get_model(o)
     name = get_model_name(o)
     _network_resolution(o)
-    if _has_dataset(model, "PhaseShifterAngle")
-        throw(
-            ArgumentError(
-                "model $name holds a PhaseShifterAngle dataset: variable phase shifters " *
-                "are not supported for network factors",
-            ),
-        )
-    end
     if !IS.has_attachment(model, NETWORK_FACTORS_ATTACHMENT)
         throw(
             ArgumentError(
@@ -257,6 +248,14 @@ function _check_bus_axis(
 end
 
 function _compute_branch_flow_frame(o::LoadedOutputs)
+    if _has_dataset(get_model(o), "PhaseShifterAngle")
+        throw(
+            ArgumentError(
+                "model $(get_model_name(o)) holds a PhaseShifterAngle dataset: variable " *
+                "phase shifters are not supported for branch flows",
+            ),
+        )
+    end
     factors = load_network_factors(o)
     sys = IS.get_source_data(o)
     dataset = "ActivePowerBalance" * COMPONENT_NAME_DELIMITER * "ACBus"

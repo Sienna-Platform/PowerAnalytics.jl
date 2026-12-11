@@ -14,10 +14,12 @@ const _NF_NODAL = Dict{String, Any}("network_resolution" => "nodal")
     @test occursin("no branch flows", msg)
 end
 
-@testset "load_network_factors refuses a model without network_resolution" begin
-    out = load_outputs(write_synthetic_outputs(mktempdir(), test_nf_sys))
-    @test_throws ArgumentError load_network_factors(out)
-    @test occursin("network_resolution", _error_message(() -> load_network_factors(out)))
+@testset "an artifact without network_resolution does not load" begin
+    dir = write_synthetic_outputs(
+        mktempdir(), test_nf_sys; with_network_resolution = false,
+    )
+    @test_throws Exception load_outputs(dir)
+    @test occursin("settings", _error_message(() -> load_outputs(dir)))
 end
 
 @testset "load_network_factors refuses a nodal model without the attachment" begin
@@ -30,15 +32,28 @@ end
     @test occursin("model", msg)
 end
 
-@testset "load_network_factors refuses variable phase shifters" begin
+@testset "load_network_factors does not refuse a phase-shifter model" begin
     out = load_outputs(
         write_synthetic_outputs(
             mktempdir(), test_nf_sys;
             settings = _NF_NODAL, with_phase_shifter_angle = true,
         ),
     )
-    @test_throws ArgumentError load_network_factors(out)
-    @test occursin("PhaseShifterAngle", _error_message(() -> load_network_factors(out)))
+    @test !occursin("PhaseShifterAngle", _error_message(() -> load_network_factors(out)))
+end
+
+@testset "branch flows refuse variable phase shifters" begin
+    out = load_outputs(
+        write_synthetic_outputs(
+            mktempdir(), test_nf_sys;
+            settings = _NF_NODAL, with_phase_shifter_angle = true,
+        ),
+    )
+    @test_throws ArgumentError PA._compute_branch_flow_frame(out)
+    @test occursin(
+        "PhaseShifterAngle",
+        _error_message(() -> PA._compute_branch_flow_frame(out)),
+    )
 end
 
 @testset "attachment format and version checks" begin
