@@ -52,8 +52,9 @@ end
 """
 The dual of an output constraint, named by its entry-type name rather than by the type itself.
 
-The dual is read in natural units: a dual of a power constraint is in USD/MWh. A dual keeps
-the sign the solver gave it.
+The dual is read in natural units: a dual of a power constraint is in USD/MWh. A model stores
+it in the system base, as USD per per-unit-hour, so the reader divides it by the base power of
+the model. A dual keeps the sign the solver gave it.
 
 See also: [`VariableName`](@ref)
 """
