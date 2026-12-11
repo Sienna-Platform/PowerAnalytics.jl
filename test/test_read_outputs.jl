@@ -57,6 +57,29 @@ end
     @test occursin("OddVoltage__ACBus of kind Voltage", msg)
 end
 
+@testset "a dual reads in USD/MWh through DualName" begin
+    out = load_outputs(write_synthetic_outputs(mktempdir(), test_ro_sys))
+    df = PA.read_key_wide(out, PA.DualName("NodalBalanceConstraint__ACBus"))
+    label = first(_fixture_labels(test_ro_sys, PSY.ACBus))
+    @test df[1, label] == _fixture_value("NodalBalanceConstraint", 1, 1, 1) / FIXTURE_BASE_POWER
+end
+
+@testset "to_natural_units divides an SU price by the base power" begin
+    dataset = IOM._dataset_descriptor(
+        OutputsFixtureKeys.NodalBalanceConstraint,
+        "ACBus",
+        "",
+        IS.OutputAxis[
+            IS.TimeAxis(FIXTURE_START, Dates.Millisecond(3600000), 1),
+            IS.ComponentAxis([IS.ComponentAxisColumn("ACBus", true)], 1),
+        ],
+    )
+    columns = [[5989.0], [-1500.0]]
+    @test PA.to_natural_units(columns, dataset, 100.0, "model") == [[59.89], [-15.0]]
+    @test columns == [[5989.0], [-1500.0]]
+    @test PA.to_natural_units([5989.0], dataset, 100.0, "model") == [59.89]
+end
+
 @testset "read_key_wide throws when the interval exceeds the horizon" begin
     out = load_outputs(
         write_synthetic_outputs(mktempdir(), test_ro_sys; interval_steps = 5),

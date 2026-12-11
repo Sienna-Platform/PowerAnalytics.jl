@@ -15,6 +15,10 @@ struct ActivePowerTimeSeriesParameter <: IOM.TimeSeriesParameter end
 IOM.output_unit_system(::Type{ActivePowerTimeSeriesParameter}) = IS.SU
 IOM.quantity_kind(::Type{ActivePowerTimeSeriesParameter}) = "ActivePower"
 
+struct NodalBalanceConstraint <: IOM.ConstraintType end
+IOM.output_unit_system(::Type{NodalBalanceConstraint}) = IS.SU
+IOM.quantity_kind(::Type{NodalBalanceConstraint}) = "CostPerEnergy"
+
 struct VoltageMagnitude <: IOM.AuxVariableType end
 IOM.output_unit_system(::Type{VoltageMagnitude}) = IS.CU
 IOM.quantity_kind(::Type{VoltageMagnitude}) = "Voltage"
@@ -33,6 +37,7 @@ const FIXTURE_DATASET_OFFSETS = Dict(
     "VoltageMagnitude" => 0.5,
     "ActivePowerTimeSeriesParameter" => 0.75,
     "PhaseShifterAngle" => 0.0,
+    "NodalBalanceConstraint" => 0.875,
 )
 
 function _error_message(f)
@@ -68,7 +73,8 @@ end
 
 Write a small outputs artifact for `sys` into `dir`, and the bundle of `sys` beside it.
 Every model holds the datasets `ActivePowerVariable` and `ProductionCostExpression` on
-`ThermalStandard`, `VoltageMagnitude` on `ACBus`, `ActivePowerTimeSeriesParameter` (SU,
+`ThermalStandard`, `VoltageMagnitude` and `NodalBalanceConstraint` (SU, `CostPerEnergy`,
+container `duals`) on `ACBus`, `ActivePowerTimeSeriesParameter` (SU,
 `ActivePower`, container `parameters`) on `PowerLoad`, and the table `optimizer_stats`
 (`execution` i64, `objective` f64, one row per execution). The settings hold
 `base_power = FIXTURE_BASE_POWER`. Component labels are sorted names.
@@ -81,7 +87,7 @@ time steps of one hour, and `executions` is ignored.
 Cell values: `10000e + 100c + h + offset`. `e` is the execution (1-based), `c` the position
 of the label, `h` the horizon or time step (1-based). The offset is 0.0 for
 `ActivePowerVariable`, 0.25 for `ProductionCostExpression`, 0.5 for `VoltageMagnitude`,
-0.75 for `ActivePowerTimeSeriesParameter`. The system must hold at least one `PowerLoad`.
+0.75 for `ActivePowerTimeSeriesParameter`, 0.875 for `NodalBalanceConstraint`. The system must hold at least one `PowerLoad`.
 For emulation `e` is 1. Table values: `execution = 1:executions`, `objective = 1000.0 * e`.
 
 `settings` is merged into the settings of each model after `base_power`.
@@ -153,6 +159,7 @@ function write_synthetic_outputs(
             thermal,
         ),
         (OutputsFixtureKeys.VoltageMagnitude, PSY.ACBus, bus_axis, buses),
+        (OutputsFixtureKeys.NodalBalanceConstraint, PSY.ACBus, bus_axis, buses),
         (
             OutputsFixtureKeys.ActivePowerTimeSeriesParameter,
             PSY.PowerLoad,
