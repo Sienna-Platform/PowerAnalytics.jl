@@ -19,6 +19,10 @@ struct NodalBalanceConstraint <: IOM.ConstraintType end
 IOM.output_unit_system(::Type{NodalBalanceConstraint}) = IS.SU
 IOM.quantity_kind(::Type{NodalBalanceConstraint}) = "CostPerEnergy"
 
+struct PostContingencyFlowRateConstraint <: IOM.ConstraintType end
+IOM.output_unit_system(::Type{PostContingencyFlowRateConstraint}) = IS.SU
+IOM.quantity_kind(::Type{PostContingencyFlowRateConstraint}) = "CostPerEnergy"
+
 struct VoltageMagnitude <: IOM.AuxVariableType end
 IOM.output_unit_system(::Type{VoltageMagnitude}) = IS.CU
 IOM.quantity_kind(::Type{VoltageMagnitude}) = "Voltage"
@@ -38,6 +42,7 @@ const FIXTURE_DATASET_OFFSETS = Dict(
     "ActivePowerTimeSeriesParameter" => 0.75,
     "PhaseShifterAngle" => 0.0,
     "NodalBalanceConstraint" => 0.875,
+    "PostContingencyFlowRateConstraint" => 0.9375,
 )
 
 function _error_message(f)
@@ -92,7 +97,8 @@ For emulation `e` is 1. Table values: `execution = 1:executions`, `objective = 1
 
 `settings` is merged into the settings of each model after `base_power`.
 `with_phase_shifter_angle = true` adds a `PhaseShifterAngle` dataset (NU, `Angle`) on the
-`ACBus` axis. `attachments` is declared in each model; the writer writes each one as an
+`ACBus` axis. `with_post_contingency = true` adds a `PostContingencyFlowRateConstraint` dual
+dataset (SU, `CostPerEnergy`, offset 0.9375) on the `ACBus` axis. `attachments` is declared in each model; the writer writes each one as an
 empty group.
 
 `with_base_power = false` leaves `base_power` out of the settings. `with_network_resolution = false` leaves `network_resolution` out. `nan_execution = e` writes every
@@ -116,6 +122,7 @@ function write_synthetic_outputs(
     nan_execution::Int = 0,
     settings::Dict{String, Any} = Dict{String, Any}(),
     with_phase_shifter_angle::Bool = false,
+    with_post_contingency::Bool = false,
     attachments::Vector{IS.OutputAttachment} = IS.OutputAttachment[],
 )
     start = FIXTURE_START
@@ -169,6 +176,12 @@ function write_synthetic_outputs(
     ]
     if with_phase_shifter_angle
         push!(key_types, (OutputsFixtureKeys.PhaseShifterAngle, PSY.ACBus, bus_axis, buses))
+    end
+    if with_post_contingency
+        push!(
+            key_types,
+            (OutputsFixtureKeys.PostContingencyFlowRateConstraint, PSY.ACBus, bus_axis, buses),
+        )
     end
     table = IS.OutputTable(
         "optimizer_stats", n_exec,
