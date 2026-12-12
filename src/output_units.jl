@@ -6,11 +6,17 @@ const SYSTEM_BASE_POWER_KINDS = Set([
     "ActivePowerChangeRate",
 ])
 
+# Kinds whose natural unit has the system base in the denominator: a constraint dual in
+# USD per per-unit-hour becomes USD/MWh when divided by the base power.
+const SYSTEM_BASE_PRICE_KINDS = Set(["CostPerEnergy"])
+
 """
 Return `values` of `dataset` in natural units. `SU` power quantities are multiplied
-by `base_power` when their kind is in `SYSTEM_BASE_POWER_KINDS`. `NU` values do not change.
-The function does not change `values`. `model` names the model in error messages. Throw
-`ArgumentError` for `CU` and for `SU` kinds not in the table.
+by `base_power` when their kind is in `SYSTEM_BASE_POWER_KINDS`. `SU` prices, such as the
+dual of a power constraint, are divided by `base_power` when their kind is in
+`SYSTEM_BASE_PRICE_KINDS`. `NU` values do not change. The function does not change `values`.
+`model` names the model in error messages. Throw `ArgumentError` for `CU` and for `SU` kinds
+not in either table.
 """
 function to_natural_units(
     values::AbstractArray,
@@ -38,10 +44,12 @@ function _to_natural(
     model,
 )
     kind = IS.get_quantity_kind(dataset)
-    if !(kind in SYSTEM_BASE_POWER_KINDS)
-        _throw_no_conversion(dataset, kind, model)
+    if kind in SYSTEM_BASE_POWER_KINDS
+        return _scale(values, base_power)
+    elseif kind in SYSTEM_BASE_PRICE_KINDS
+        return _divide(values, base_power)
     end
-    return _scale(values, base_power)
+    return _throw_no_conversion(dataset, kind, model)
 end
 
 # ponytail: CU and non-power SU kinds throw; add per-component bases when a metric reads voltages
@@ -61,6 +69,14 @@ end
 
 function _scale(columns::AbstractVector{<:AbstractVector}, factor::Float64)
     return map(column -> _scale(column, factor), columns)
+end
+
+function _divide(values::AbstractArray{<:Number}, divisor::Float64)
+    return values ./ divisor
+end
+
+function _divide(columns::AbstractVector{<:AbstractVector}, divisor::Float64)
+    return map(column -> _divide(column, divisor), columns)
 end
 
 function _throw_no_conversion(dataset::IS.OutputDataset, kind, model)
