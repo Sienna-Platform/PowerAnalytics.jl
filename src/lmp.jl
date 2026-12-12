@@ -34,7 +34,9 @@ end
 
 function _balance_entry(model::IS.OutputsModel)
     return _pick_balance_entry(
-        unique!(String[IS.get_entry_type(d) for d in _dual_datasets(model, _BALANCE_ENTRIES)]),
+        unique!(
+            String[IS.get_entry_type(d) for d in _dual_datasets(model, _BALANCE_ENTRIES)],
+        ),
     )
 end
 
@@ -127,7 +129,8 @@ function _interface_row(
         )
     end
     directions = PSY.get_direction_mapping(interface)
-    contributing = String[PSY.get_name(b) for b in PSY.get_contributing_devices(sys, interface)]
+    contributing =
+        String[PSY.get_name(b) for b in PSY.get_contributing_devices(sys, interface)]
     if isempty(directions) || !issubset(contributing, keys(directions))
         throw(
             ArgumentError(
@@ -245,7 +248,9 @@ function _parse_contingency_label(label::AbstractString)
 end
 
 # The dataset names the type of the outaged devices, so the monitored branch can be of any type.
+# A group of parallel branches of two types is listed under each of its types, with one arc.
 function _monitored_arc(found::Vector{Pair{String, Int}}, name::String, model::String)
+    arcs = unique(last.(found))
     if isempty(found)
         throw(
             ArgumentError(
@@ -253,7 +258,7 @@ function _monitored_arc(found::Vector{Pair{String, Int}}, name::String, model::S
                 "is in no branch type of the factor data",
             ),
         )
-    elseif length(found) > 1
+    elseif length(arcs) > 1
         throw(
             ArgumentError(
                 "model $model: the monitored branch name \"$name\" is shared by the types " *
@@ -261,7 +266,7 @@ function _monitored_arc(found::Vector{Pair{String, Int}}, name::String, model::S
             ),
         )
     end
-    return last(only(found))
+    return only(arcs)
 end
 
 # True the first time `key` is seen. The same row can be written in the datasets of two outaged
@@ -352,10 +357,11 @@ function _contingency_matrix(o::LoadedOutputs, n_times::Int)
                 ),
             )
         end
+        meta = IS.get_meta(d)
         for label in names(frame)[2:end]
             mu = Vector{Float64}(frame[!, label])
             (id, monitored) = _parse_contingency_label(label)
-            key = (IS.get_meta(d), id, monitored)
+            key = (meta, id, monitored)
             _first_sighting!(seen, key, mu, model, label) || continue
             all(iszero, mu) && continue
             row = _post_contingency_row(factors, o, contingencies, id, monitored)
@@ -430,10 +436,13 @@ Read the locational marginal prices of the model of `o` in USD/MWh, as a wide `D
 Prices are at the reference bus of the factor data, so congestion is zero there unless the
 factor data holds a distributed slack. Duals keep the
 sign the solver gave them. The model must hold the balance dual and the duals of its branch
-limits. A binding row that cannot be priced raises `ArgumentError`, as does a model with a
-binding operational limit, a NaN dual, a post-contingency label of an unregistered outage, a
-monitored name that no branch or several branch types have, or factor data that registers outages
-without their duals (these checks apply to `:congestion` and `:total`). A window (`start_time`, `len`) slices the full-horizon result,
+limits. The model must request the duals of every branch type whose limits can bind: a limit without
+a stored dual is not priced, and nothing detects its absence. A binding row that cannot be
+priced raises `ArgumentError`, as does a model with a binding operational limit, a NaN dual, a
+post-contingency label of an unregistered outage, a monitored name that no branch, or branches
+of several types with different arcs, have, or factor data that registers outages without their
+duals. The label, outage and name checks apply to `:contingency` and `:total`; the check for
+registered outages without duals applies to every part but `:energy`. A window (`start_time`, `len`) slices the full-horizon result,
 which is computed once per `o` for each part.
 
 See also: [`load_network_factors`](@ref)

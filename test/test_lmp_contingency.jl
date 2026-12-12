@@ -1,4 +1,5 @@
 const _LMPC_RATING_SCALE = 0.7
+const _LMPC_BASE_RATING_SCALE = 0.85
 const _LMPC_BALANCE = "CopperPlateBalanceConstraint__System"
 
 function _lmpc_system()
@@ -11,6 +12,7 @@ function _lmpc_system()
     for line in lines
         rating = PSY.get_rating(line, PSY.u"SU")
         PSY.set_rating_b!(line, rating * _LMPC_RATING_SCALE * PSY.u"SU")
+        PSY.set_rating!(line, rating * _LMPC_BASE_RATING_SCALE * PSY.u"SU")
     end
     return sys
 end
@@ -102,7 +104,31 @@ function _lmpc_reference(o, sys::PSY.System, labels::Vector{String})
     return contingency, binding
 end
 
+# Reference of the base congestion: one base PTDF row per binding limit label.
+function _lmpc_base_reference(o, sys::PSY.System, labels::Vector{String})
+    vmodf = PNM.VirtualMODF(sys)
+    bus_axis = collect(PNM.get_bus_axis(vmodf))
+    position = Dict(n => i for (i, n) in enumerate(bus_axis))
+    numbers = [PSY.get_number(PSY.get_component(PSY.ACBus, sys, l)) for l in labels]
+    n_times = DataFrames.nrow(PA.read_key_wide(o, PA.DualName(_LMPC_BALANCE)))
+    congestion = zeros(n_times, length(labels))
+    for meta in ("lb", "ub", "lb_groups", "ub_groups")
+        duals = PA.read_key_wide(o, PA.DualName("FlowRateConstraint__Line__$meta"))
+        for label in names(duals)[2:end]
+            mu = duals[!, label]
+            any(!iszero, mu) || continue
+            (arc, sign) = _lmpc_arc(vmodf, sys, String(label))
+            row = PNM.get_ptdf_row(vmodf, arc)
+            for (j, number) in enumerate(numbers)
+                congestion[:, j] .+= sign * row[position[number]] .* mu
+            end
+        end
+    end
+    return congestion
+end
+
 lmpc_reference, lmpc_binding = _lmpc_reference(lmpc_out, lmpc_sys, lmpc_labels)
+lmpc_base = _lmpc_base_reference(lmpc_out, lmpc_sys, lmpc_labels)
 
 @testset "the contingency solve registers outages and has binding post-contingency rows" begin
     @test length(PA.PMC.registered_outage_ids(lmpc_factors)) == 3
@@ -125,7 +151,8 @@ end
     congestion = read_lmp(lmpc_out; component = :congestion)
     contingency = read_lmp(lmpc_out; component = :contingency)
     for l in lmpc_labels
-        @test total[!, l] ≈ energy[!, l] .+ congestion[!, l] .+ contingency[!, l] atol = 1e-9
+        @test total[!, l] ≈ energy[!, l] .+ congestion[!, l] .+ contingency[!, l] atol =
+            1e-9
     end
 end
 
@@ -170,6 +197,12 @@ end
     msg = _error_message(() -> PA._monitored_arc(twin, "twin", "model"))
     @test occursin("Line", msg) && occursin("TwoWindingTransformer", msg)
     @test PA._monitored_arc(["Line" => 5], "only", "model") == 5
+    # Parallel branches of two types sit under both types with one arc.
+    @test PA._monitored_arc(
+        ["TapTransformer" => 3, "Transformer2W" => 3],
+        "mix",
+        "model",
+    ) == 3
     @test_throws ArgumentError PA._monitored_arc(Pair{String, Int}[], "none", "model")
 end
 
@@ -194,7 +227,9 @@ end
 
 @testset "a model with registered outages and no post-contingency duals raises" begin
     @test_throws ArgumentError PA._check_post_contingency_duals_present(
-        load_outputs(write_synthetic_outputs(mktempdir(), lmp_small_sys; settings = _LMP_NODAL)),
+        load_outputs(
+            write_synthetic_outputs(mktempdir(), lmp_small_sys; settings = _LMP_NODAL),
+        ),
         lmpc_factors,
     )
 end
@@ -208,4 +243,14 @@ end
         seen, ("lb", 1, "a"), [1.0, 2.5], "model", "1__a",
     )
     @test PA._first_sighting!(seen, ("ub", 1, "a"), mu, "model", "1__a")
+end
+
+@testset "the total equals the balance dual plus the independent congestion references" begin
+    lambda = PA.read_key_wide(lmpc_out, PA.DualName(_LMPC_BALANCE))
+    price = lambda[!, names(lambda)[2]]
+    total = read_lmp(lmpc_out)
+    for (j, l) in enumerate(lmpc_labels)
+        @test total[!, l] ≈ price .+ lmpc_base[:, j] .+ lmpc_reference[:, j] atol = 1e-6
+    end
+    @test any(!iszero, lmpc_base)
 end

@@ -173,7 +173,8 @@ end
           "CopperPlateBalanceConstraint"
     @test PA._pick_balance_entry(["SettlementBalanceConstraint"]) ==
           "SettlementBalanceConstraint"
-    for types in (String["Other"], ["SettlementBalanceConstraint", "CopperPlateBalanceConstraint"])
+    for types in
+        (String["Other"], ["SettlementBalanceConstraint", "CopperPlateBalanceConstraint"])
         @test_throws ArgumentError PA._pick_balance_entry(types)
         msg = _error_message(() -> PA._pick_balance_entry(types))
         @test occursin("SettlementBalanceConstraint", msg)
@@ -182,7 +183,9 @@ end
 end
 
 @testset "a model without a balance dual raises" begin
-    out = load_outputs(write_synthetic_outputs(mktempdir(), lmp_small_sys; settings = _LMP_NODAL))
+    out = load_outputs(
+        write_synthetic_outputs(mktempdir(), lmp_small_sys; settings = _LMP_NODAL),
+    )
     @test_throws ArgumentError PA._balance_entry(PA.get_model(out))
     @test_throws ArgumentError read_lmp(out)
 end
@@ -192,15 +195,26 @@ end
 end
 
 @testset "a model without limit duals raises" begin
-    out = load_outputs(write_synthetic_outputs(mktempdir(), lmp_small_sys; settings = _LMP_NODAL))
+    out = load_outputs(
+        write_synthetic_outputs(mktempdir(), lmp_small_sys; settings = _LMP_NODAL),
+    )
     @test_throws ArgumentError PA._congestion_matrix(out, 4)
-    @test occursin("FlowRateConstraint", _error_message(() -> PA._congestion_matrix(out, 4)))
+    @test occursin(
+        "FlowRateConstraint",
+        _error_message(() -> PA._congestion_matrix(out, 4)),
+    )
 end
 
 @testset "NaN duals raise" begin
     frame = DataFrame(DATETIME_COL => [Dates.DateTime(2024)], "a" => [NaN])
     @test_throws ArgumentError PA._check_finite(frame, "dataset", "model")
-    @test isnothing(PA._check_finite(DataFrame(DATETIME_COL => [Dates.DateTime(2024)], "a" => [1.0]), "dataset", "model"))
+    @test isnothing(
+        PA._check_finite(
+            DataFrame(DATETIME_COL => [Dates.DateTime(2024)], "a" => [1.0]),
+            "dataset",
+            "model",
+        ),
+    )
 end
 
 @testset "limit duals of devices that are not AC branches are skipped" begin
