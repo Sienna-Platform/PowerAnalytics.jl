@@ -131,9 +131,11 @@ end
     frames = PA._get_wide_frames(fresh)
     delete!(frames, PA._LMP_ENERGY_KEY)
     delete!(frames, PA._LMP_CONGESTION_KEY)
+    delete!(frames, PA._LMP_CONTINGENCY_KEY)
     read_lmp(fresh; component = :energy)
     @test haskey(frames, PA._LMP_ENERGY_KEY)
     @test !haskey(frames, PA._LMP_CONGESTION_KEY)
+    @test !haskey(frames, PA._LMP_CONTINGENCY_KEY)
     read_lmp(fresh; component = :congestion)
     cached = frames[PA._LMP_CONGESTION_KEY]
     read_lmp(fresh; component = :congestion)
@@ -141,14 +143,16 @@ end
     @test frames[PA._LMP_CONGESTION_KEY] === cached
 end
 
-@testset "read_lmp refuses an unknown component and the contingency part" begin
+@testset "read_lmp refuses an unknown component" begin
     @test_throws ArgumentError read_lmp(lmp_out; component = :nonsense)
-    @test occursin("energy", _error_message(() -> read_lmp(lmp_out; component = :nonsense)))
-    @test_throws ArgumentError read_lmp(lmp_out; component = :contingency)
-    @test occursin(
-        "not supported",
-        _error_message(() -> read_lmp(lmp_out; component = :contingency)),
-    )
+    msg = _error_message(() -> read_lmp(lmp_out; component = :nonsense))
+    @test occursin("energy", msg) && occursin("contingency", msg)
+end
+
+@testset "a model without post-contingency rows has a zero contingency part" begin
+    part = read_lmp(lmp_out; component = :contingency)
+    @test all(iszero, Matrix{Float64}(part[!, names(part)[2:end]]))
+    @test read_lmp(lmp_out) == read_lmp(lmp_out; component = :total)
 end
 
 @testset "a limit label with no branch in the factor file raises" begin
@@ -183,14 +187,7 @@ end
     @test_throws ArgumentError read_lmp(out)
 end
 
-@testset "a nonzero post-contingency dual raises" begin
-    out = load_outputs(
-        write_synthetic_outputs(
-            mktempdir(), lmp_small_sys; settings = _LMP_NODAL, with_post_contingency = true,
-        ),
-    )
-    @test_throws ArgumentError PA._check_no_unsupported_duals(out)
-    @test occursin("post-contingency", _error_message(() -> PA._check_no_unsupported_duals(out)))
+@testset "no operational limit dual binds in a model without one" begin
     @test isnothing(PA._check_no_unsupported_duals(lmp_out))
 end
 

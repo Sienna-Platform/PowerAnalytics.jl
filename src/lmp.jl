@@ -2,12 +2,13 @@ const _BALANCE_ENTRIES = ("SettlementBalanceConstraint", "CopperPlateBalanceCons
 const _LIMIT_ENTRIES = ("FlowRateConstraint", "InterfaceFlowLimit")
 const _POST_CONTINGENCY_ENTRY = "PostContingencyFlowRateConstraint"
 # Duals of rows that the price formula does not include. A binding one raises.
-const _UNSUPPORTED_ENTRIES = (_POST_CONTINGENCY_ENTRY, "OperationalFlowLimitConstraint")
+const _UNSUPPORTED_ENTRIES = ("OperationalFlowLimitConstraint",)
 const _LMP_COMPONENTS = (:total, :energy, :congestion, :contingency)
 
 # No dataset has these names, so the keys cannot collide with a dataset key.
 const _LMP_ENERGY_KEY = ("LMP", "Energy", "")
 const _LMP_CONGESTION_KEY = ("LMP", "Congestion", "")
+const _LMP_CONTINGENCY_KEY = ("LMP", "Contingency", "")
 
 function _dual_datasets(model::IS.OutputsModel, entry_types)
     return [
@@ -77,7 +78,7 @@ function _check_no_unsupported_duals(o::LoadedOutputs)
                     ArgumentError(
                         "model $(get_model_name(o)) has a binding $(IS.get_entry_type(d)) " *
                         "row ($label in $(IS.dataset_name(d))). Prices with " *
-                        "post-contingency or operational limit rows are not supported.",
+                        "operational limit rows are not supported.",
                     ),
                 )
             end
@@ -229,6 +230,142 @@ function _congestion_matrix(o::LoadedOutputs, n_times::Int)
     return congestion
 end
 
+# A post-contingency label is "<outage id>__<monitored branch name>".
+function _parse_contingency_label(label::AbstractString)
+    parts = split(label, "__"; limit = 2)
+    id = length(parts) == 2 ? tryparse(Int, parts[1]) : nothing
+    if isnothing(id) || isempty(parts[2])
+        throw(
+            ArgumentError(
+                "the post-contingency label \"$label\" is not \"<outage id>__<branch name>\"",
+            ),
+        )
+    end
+    return (id, String(parts[2]))
+end
+
+# The dataset names the type of the outaged devices, so the monitored branch can be of any type.
+function _monitored_arc(found::Vector{Pair{String, Int}}, name::String, model::String)
+    if isempty(found)
+        throw(
+            ArgumentError(
+                "model $model: the monitored branch \"$name\" of a post-contingency row " *
+                "is in no branch type of the factor data",
+            ),
+        )
+    elseif length(found) > 1
+        throw(
+            ArgumentError(
+                "model $model: the monitored branch name \"$name\" is shared by the types " *
+                "$(join(first.(found), ", ")), so its post-contingency row is ambiguous",
+            ),
+        )
+    end
+    return last(only(found))
+end
+
+# True the first time `key` is seen. The same row can be written in the datasets of two outaged
+# types; it must hold the same duals each time and counts once.
+function _first_sighting!(
+    seen::Dict{Tuple{String, Int, String}, Vector{Float64}},
+    key::Tuple{String, Int, String},
+    mu::Vector{Float64},
+    model::String,
+    label::String,
+)
+    if !haskey(seen, key)
+        seen[key] = copy(mu)
+        return true
+    end
+    if !isapprox(seen[key], mu; rtol = 1e-9, atol = 1e-12)
+        throw(
+            ArgumentError(
+                "model $model: the post-contingency row $label is written twice with " *
+                "different duals, so it cannot be priced",
+            ),
+        )
+    end
+    return false
+end
+
+function _check_row_live(row::Vector{Float64}, id::Int, monitored::String, model::String)
+    if all(iszero, row)
+        throw(
+            ArgumentError(
+                "model $model: the post-contingency row of branch \"$monitored\" under " *
+                "outage $id has a dual but a zero shift factor row: the outage removes the " *
+                "branch, or no bus can carry its flow",
+            ),
+        )
+    end
+    return
+end
+
+function _post_contingency_row(
+    factors::PMC.BranchFactors,
+    o::LoadedOutputs,
+    contingencies::Dict{Int, PMC.RegisteredContingency},
+    id::Int,
+    monitored::String,
+)
+    model = get_model_name(o)
+    if !PMC.has_registered_outage(factors, id)
+        throw(
+            ArgumentError(
+                "model $model: the post-contingency label names outage $id, which the " *
+                "factor data does not register",
+            ),
+        )
+    end
+    arc = _monitored_arc(PMC.find_branch_arcs(factors, monitored), monitored, model)
+    contingency = get!(() -> PMC.registered_contingency(factors, id), contingencies, id)
+    try
+        return PMC.post_contingency_arc_row(factors, arc, contingency)
+    catch e
+        e isa ErrorException || rethrow()
+        throw(
+            ArgumentError(
+                "model $model: the post-contingency row of \"$monitored\" under outage " *
+                "$id cannot be priced: $(e.msg)",
+            ),
+        )
+    end
+end
+
+# Contingency congestion (USD/MWh) by bus-axis position and time step: the sum over the
+# post-contingency rows of their shift factor row times the lower and upper bound duals.
+function _contingency_matrix(o::LoadedOutputs, n_times::Int)
+    factors = load_network_factors(o)
+    _check_post_contingency_duals_present(o, factors)
+    contingency = zeros(length(PMC.get_bus_axis(factors)), n_times)
+    contingencies = Dict{Int, PMC.RegisteredContingency}()
+    seen = Dict{Tuple{String, Int, String}, Vector{Float64}}()
+    model = get_model_name(o)
+    for d in _dual_datasets(get_model(o), (_POST_CONTINGENCY_ENTRY,))
+        frame = _wide_frame(o, d, nothing, nothing)
+        _check_finite(frame, IS.dataset_name(d), model)
+        if DataFrames.nrow(frame) != n_times
+            throw(
+                ArgumentError(
+                    "model $model: dataset $(IS.dataset_name(d)) has " *
+                    "$(DataFrames.nrow(frame)) time steps, but the balance dual has $n_times",
+                ),
+            )
+        end
+        for label in names(frame)[2:end]
+            mu = Vector{Float64}(frame[!, label])
+            (id, monitored) = _parse_contingency_label(label)
+            key = (IS.get_meta(d), id, monitored)
+            _first_sighting!(seen, key, mu, model, label) || continue
+            all(iszero, mu) && continue
+            row = _post_contingency_row(factors, o, contingencies, id, monitored)
+            _check_row_live(row, id, monitored, model)
+            contingency .+= row * mu'
+        end
+    end
+    return contingency
+end
+
 function _bus_label(o::LoadedOutputs, sys::PSY.System, number::Int)
     bus = PSY.get_bus(sys, number)
     if isnothing(bus)
@@ -267,6 +404,13 @@ function _congestion_frame(o::LoadedOutputs)
     return _bus_frame(price[!, DATETIME_COL], values, labels)
 end
 
+function _contingency_frame(o::LoadedOutputs)
+    price = _energy_price(o)
+    labels = _bus_labels(o, load_network_factors(o))
+    values = _contingency_matrix(o, DataFrames.nrow(price))
+    return _bus_frame(price[!, DATETIME_COL], values, labels)
+end
+
 function _lmp_part(o::LoadedOutputs, key, build)
     return get!(() -> build(o), _get_wide_frames(o), key)
 end
@@ -276,16 +420,19 @@ Read the locational marginal prices of the model of `o` in USD/MWh, as a wide `D
 `$DATETIME_COL` plus one column per bus of the factor data, named by the bus label.
 
 `component` selects the part:
-- `:total` (default): energy plus congestion;
+- `:total` (default): energy plus congestion plus contingency;
 - `:energy`: the balance dual, the same in every column. It reads no limit duals;
-- `:congestion`: the sum over binding limit rows of the shift factor row times the dual.
-`:contingency` is not supported.
+- `:congestion`: the sum over binding limit rows of the shift factor row times the dual;
+- `:contingency`: the same sum over the post-contingency rows, whose labels are
+  `<outage id>__<monitored branch>`. Each row uses the shift factors of the network after that
+  outage. It is zero when the model has no post-contingency rows.
 
 Prices are at the reference bus of the factor data, so congestion is zero there unless the
 factor data holds a distributed slack. Duals keep the
 sign the solver gave them. The model must hold the balance dual and the duals of its branch
 limits. A binding row that cannot be priced raises `ArgumentError`, as does a model with a
-binding post-contingency or operational limit, a NaN dual, or factor data that registers outages
+binding operational limit, a NaN dual, a post-contingency label of an unregistered outage, a
+monitored name that no branch or several branch types have, or factor data that registers outages
 without their duals (these checks apply to `:congestion` and `:total`). A window (`start_time`, `len`) slices the full-horizon result,
 which is computed once per `o` for each part.
 
@@ -297,12 +444,11 @@ function read_lmp(
     start_time::Union{Nothing, DateTime} = nothing,
     len::Union{Int, Nothing} = nothing,
 )
-    if component == :contingency
-        throw(ArgumentError("the contingency part of the LMP is not supported"))
-    elseif !(component in _LMP_COMPONENTS)
+    if !(component in _LMP_COMPONENTS)
         throw(
             ArgumentError(
-                "unknown LMP component :$component. Use :total, :energy or :congestion",
+                "unknown LMP component :$component. Use :total, :energy, :congestion or " *
+                ":contingency",
             ),
         )
     end
@@ -310,12 +456,15 @@ function read_lmp(
         _lmp_part(o, _LMP_ENERGY_KEY, _energy_frame)
     elseif component == :congestion
         _lmp_part(o, _LMP_CONGESTION_KEY, _congestion_frame)
+    elseif component == :contingency
+        _lmp_part(o, _LMP_CONTINGENCY_KEY, _contingency_frame)
     else
         energy = _lmp_part(o, _LMP_ENERGY_KEY, _energy_frame)
         congestion = _lmp_part(o, _LMP_CONGESTION_KEY, _congestion_frame)
+        contingency = _lmp_part(o, _LMP_CONTINGENCY_KEY, _contingency_frame)
         total = copy(energy)
         for label in names(total)[2:end]
-            total[!, label] .+= congestion[!, label]
+            total[!, label] .+= congestion[!, label] .+ contingency[!, label]
         end
         total
     end
