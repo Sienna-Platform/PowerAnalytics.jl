@@ -140,7 +140,8 @@ export calc_active_power,
     calc_sum_objective_value,
     calc_sum_solve_time,
     calc_sum_bytes_alloc,
-    make_calc_reserve_provision
+    make_calc_reserve_provision,
+    calc_reserve_requirement
 
 # NOTE ActivePowerVariable is in units of megawatts per simulation time period, so it's
 # actually energy and it makes sense to sum it up.
@@ -531,6 +532,29 @@ make_calc_reserve_provision(service::PSY.Service) = ComponentTimedMetric(;
     eval_fn = (res::IS.Results, comp::Component; kwargs...) ->
         read_service_component_result(
             res, PSI.ActivePowerReserveVariable, service, comp; kwargs...),
+)
+
+"""
+Requirement of the specified `ComponentSelector` of `Service`s from
+`PowerSimulations.RequirementTimeSeriesParameter`, in the units of
+[`make_calc_reserve_provision`](@ref).
+
+Evaluate it on the services themselves. On any other component, or on results without the
+parameter for a service, it throws a [`NoResultError`](@ref PowerAnalytics.NoResultError).
+
+# Examples
+
+```julia
+sys = get_system(results)
+reg = get_component(VariableReserve{ReserveUp}, sys, "REG1")
+calc_reserve_requirement(make_selector(reg), results)
+# Total requirement of all upward variable reserves
+calc_reserve_requirement(make_selector(VariableReserve{ReserveUp}; groupby = :all), results)
+```
+"""
+const calc_reserve_requirement = make_component_metric_from_entry(
+    "ReserveRequirement",
+    PSI.RequirementTimeSeriesParameter,
 )
 
 # TODO caching here too

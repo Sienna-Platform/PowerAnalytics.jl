@@ -102,6 +102,8 @@ make_key(entry::Type{<:PSI.InitialConditionType}, component::Type{<:Component}) 
 # Variables of a `Service` are stored per service, so their key also carries its name
 make_key(entry::Type{<:PSI.VariableType}, service::Type{<:PSY.Service}, name::String) =
     PSI.VariableKey(entry, service, name)
+make_key(entry::Type{<:PSI.ParameterType}, service::Type{<:PSY.Service}, name::String) =
+    PSI.ParameterKey(entry, service, name)
 
 "Sort a vector of key tuples into variables, parameters, etc. like PSI.load_results! wants"
 make_entry_kwargs(key_tuples::Vector{<:Tuple}) = [
@@ -332,6 +334,11 @@ end
 "Given an EntryType and a Component, fetch a single column of results"
 read_component_result(res::IS.Results, entry::Type{<:EntryType}, comp::Component;
     kwargs...) = _read_component_column(res, (entry, typeof(comp)), comp; kwargs...)
+
+# Parameters of a `Service` are stored per service, in a column named after it
+read_component_result(res::IS.Results, entry::Type{<:PSI.ParameterType},
+    comp::PSY.Service; kwargs...) =
+    _read_component_column(res, (entry, typeof(comp), get_name(comp)), comp; kwargs...)
 
 """
 Given a variable type stored per `Service` (e.g.

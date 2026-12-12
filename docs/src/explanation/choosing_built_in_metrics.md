@@ -50,6 +50,8 @@ Reserves are stored per service, so there is no single constant metric for them.
 [`make_calc_reserve_provision`](@ref PowerAnalytics.Metrics.make_calc_reserve_provision)
 builds one for a given `Service`, evaluated on the devices that contribute to it. Build one
 metric per product: summing an up and a down product mixes opposite directions.
+[`calc_reserve_requirement`](@ref PowerAnalytics.Metrics.calc_reserve_requirement) reads
+the requirement of each product, evaluated on the services themselves.
 
 ## Weighted aggregation
 
