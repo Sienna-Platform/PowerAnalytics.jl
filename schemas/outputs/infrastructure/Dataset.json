@@ -55,7 +55,7 @@
       "items": {
         "type": "string"
       },
-      "description": "Axis names, in the storage order of the array dimensions. The writer sets the order. Each name is the name of one axis of the model. A time, execution, or horizon axis has the name of its kind. A component axis joins the component_type values of its columns with two underscores, for example OnlineReserve__ThermalStandard. A subset adds two underscores and the subset value, for example ThermalStandard__north. A label axis has the value of its name property, for example winding.",
+      "description": "Axis names, in the storage order of the array dimensions. The writer sets the order. Each name is the name of one axis of the model. A time, execution, or horizon axis has the name of its kind. A component axis joins the component_type values of its columns with two underscores, for example OnlineReserve__ThermalStandard. A subset adds two underscores and the subset value, for example ThermalStandard__north. A label axis has the value of its name property, for example winding. An aggregate axis has the value of its name property, for example branch_aggregates; its name is lower snake case and is not time, execution, or horizon. An aggregate axis with a subset adds two underscores and the subset value.",
       "examples": [
         [
           "execution",

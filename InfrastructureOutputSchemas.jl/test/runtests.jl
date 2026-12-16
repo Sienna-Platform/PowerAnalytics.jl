@@ -34,6 +34,24 @@ function drop_axis!(model, kind)
     return nothing
 end
 
+function find_model_axes(doc, name)
+    return first(m for m in doc.models if m.name == name).axes
+end
+
+function add_aggregate_axis!(model; kwargs...)
+    axis = JSON.Object(
+        "kind" => "aggregate",
+        "name" => "branch_aggregates",
+        "length" => 1,
+        "group" => "/model/axes/branch_aggregates",
+    )
+    for (key, value) in kwargs
+        axis[String(key)] = value
+    end
+    push!(model["axes"], axis)
+    return axis
+end
+
 function add_attachment!(model)
     model["attachments"] = [
         JSON.Object("name" => "factors", "format" => "gas_network_data", "format_version" => 1),
@@ -43,6 +61,32 @@ end
 
 # Each row: testset name, base fixture kind, function that breaks exactly one rule.
 const REJECTED = [
+    (
+        "component column with has_ids",
+        "single",
+        doc ->
+            find_component_axis(find_model(doc, "model"), "ThermalStandard")["columns"][1]["has_ids"] = true,
+    ),
+    (
+        "aggregate axis without group",
+        "single",
+        doc -> delete!(add_aggregate_axis!(find_model(doc, "model")), "group"),
+    ),
+    (
+        "aggregate axis named time",
+        "single",
+        doc -> add_aggregate_axis!(find_model(doc, "model"); name = "time"),
+    ),
+    (
+        "aggregate axis name not snake case",
+        "single",
+        doc -> add_aggregate_axis!(find_model(doc, "model"); name = "Branch_Aggregates"),
+    ),
+    (
+        "aggregate axis subset with a slash",
+        "single",
+        doc -> add_aggregate_axis!(find_model(doc, "model"); subset = "a/b"),
+    ),
     (
         "execution axis group is not under axes",
         "single",
@@ -402,6 +446,15 @@ end
     @test decoded.qualifiers.additional_properties == Dict("bound" => "lower")
     @test decoded.annotations.additional_properties["rank"] === 2
     @test decoded.annotations.additional_properties["final"] === true
+end
+
+@testset "aggregate axis in the simulation fixture" begin
+    raw = load_fixture("simulation")
+    find_axis(find_model(raw, "ED"), "aggregate")["subset"] = "north"
+    axes = find_model_axes(decode(DOCUMENT, raw), "ED")
+    aggregate = only(a.value for a in axes if a.value isa InfrastructureOutputSchemas.AggregateAxis)
+    @test aggregate.name == "branch_aggregates"
+    @test aggregate.subset == "north"
 end
 
 @testset "an attachment validates" begin

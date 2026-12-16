@@ -42,8 +42,7 @@
           "kind": "component",
           "columns": [
             {
-              "component_type": "ThermalStandard",
-              "has_ids": true
+              "component_type": "ThermalStandard"
             }
           ],
           "length": 76,
@@ -53,12 +52,10 @@
           "kind": "component",
           "columns": [
             {
-              "component_type": "OnlineReserve",
-              "has_ids": true
+              "component_type": "OnlineReserve"
             },
             {
-              "component_type": "ThermalStandard",
-              "has_ids": true
+              "component_type": "ThermalStandard"
             }
           ],
           "length": 152,

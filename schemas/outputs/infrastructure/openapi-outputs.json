@@ -11,6 +11,9 @@
       "Attachment": {
         "$ref": "Attachment.json"
       },
+      "AggregateAxis": {
+        "$ref": "Axis.json#/$defs/AggregateAxis"
+      },
       "Axis": {
         "$ref": "Axis.json"
       },

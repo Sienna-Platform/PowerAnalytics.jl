@@ -51,8 +51,7 @@
           "kind": "component",
           "columns": [
             {
-              "component_type": "ThermalStandard",
-              "has_ids": true
+              "component_type": "ThermalStandard"
             }
           ],
           "length": 76,
@@ -62,12 +61,10 @@
           "kind": "component",
           "columns": [
             {
-              "component_type": "OnlineReserve",
-              "has_ids": true
+              "component_type": "OnlineReserve"
             },
             {
-              "component_type": "ThermalStandard",
-              "has_ids": true
+              "component_type": "ThermalStandard"
             }
           ],
           "length": 152,
@@ -254,8 +251,7 @@
           "kind": "component",
           "columns": [
             {
-              "component_type": "ThermalStandard",
-              "has_ids": true
+              "component_type": "ThermalStandard"
             }
           ],
           "length": 76,
@@ -265,8 +261,7 @@
           "kind": "component",
           "columns": [
             {
-              "component_type": "ACBus",
-              "has_ids": true
+              "component_type": "ACBus"
             }
           ],
           "length": 73,
@@ -276,12 +271,17 @@
           "kind": "component",
           "columns": [
             {
-              "component_type": "Line",
-              "has_ids": true
+              "component_type": "Line"
             }
           ],
           "length": 2,
           "group": "/ED/axes/Line"
+        },
+        {
+          "kind": "aggregate",
+          "name": "branch_aggregates",
+          "length": 1,
+          "group": "/ED/axes/branch_aggregates"
         }
       ],
       "datasets": [
@@ -406,6 +406,38 @@
           "annotations": {
             "container": "duals"
           }
+        },
+        {
+          "name": "FlowRateConstraint__Line__ub__aggregates",
+          "entry_type": "FlowRateConstraint",
+          "quantity_kind": "CostPerEnergy",
+          "units": "pu",
+          "unit_system": "SYSTEM_BASE",
+          "axes": [
+            "execution",
+            "branch_aggregates",
+            "horizon"
+          ],
+          "dtype": "f64",
+          "fill_value": "NaN",
+          "layout": {
+            "chunks": [
+              1,
+              1,
+              12
+            ],
+            "filters": [
+              "shuffle",
+              "deflate:3"
+            ]
+          },
+          "path": "/ED/datasets/FlowRateConstraint__Line__ub__aggregates",
+          "qualifiers": {
+            "bound": "upper"
+          },
+          "annotations": {
+            "container": "duals"
+          }
         }
       ],
       "tables": [
@@ -463,8 +495,7 @@
           "kind": "component",
           "columns": [
             {
-              "component_type": "ThermalStandard",
-              "has_ids": true
+              "component_type": "ThermalStandard"
             }
           ],
           "length": 76,

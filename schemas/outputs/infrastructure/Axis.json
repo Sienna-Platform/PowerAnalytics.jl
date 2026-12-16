@@ -34,7 +34,7 @@
           "description": "HDF5 group that holds the axis data. For example, /model/axes/time."
         }
       },
-      "description": "One continuous timeline. The axis name is time."
+      "description": "Answers when. One continuous timeline: use it for values that have one timestamp per row and no solves, for example a power flow time series. Each row is one time step. The axis name is time."
     },
     "ExecutionAxis": {
       "type": "object",
@@ -69,7 +69,7 @@
           "description": "HDF5 group that holds the axis data. For example, /UC/axes/execution."
         }
       },
-      "description": "The start timestamp of each solve: initial_timestamp + k*interval, for k < count. Each decision model has one, also for a single solve, where count is 1. The axis name is execution."
+      "description": "Answers when. The start timestamp of each solve: initial_timestamp + k*interval, for k < count. Use it for values that a solve writes; each row is one solve. Each decision model has one, also for a single solve, where count is 1. The axis name is execution."
     },
     "HorizonAxis": {
       "type": "object",
@@ -94,7 +94,7 @@
           "description": "Number of horizon steps in one solve."
         }
       },
-      "description": "The step offset inside one solve. It has horizon_count steps of the given resolution. Each decision model has one. The axis name is horizon."
+      "description": "Answers when. The step offset inside one solve: use it with the execution axis for values that a solve writes for each step of its horizon. Each row is one step; there are horizon_count steps of the given resolution. Each decision model has one. The axis name is horizon."
     },
     "ComponentAxis": {
       "type": "object",
@@ -116,27 +116,22 @@
           "items": {
             "type": "object",
             "required": [
-              "component_type",
-              "has_ids"
+              "component_type"
             ],
             "additionalProperties": false,
             "properties": {
               "component_type": {
                 "$ref": "common.json#/$defs/CamelCaseName",
-                "description": "Component type of the column."
-              },
-              "has_ids": {
-                "type": "boolean",
-                "description": "True when the column stores component ids."
+                "description": "Concrete entity type of the column, a component or supplemental attribute type name without type parameters."
               }
             }
           },
-          "description": "Component types of the columns. Each column holds the components of one type."
+          "description": "One entry for each column. Each column holds the entities of one type, and every entity has an id."
         },
         "length": {
           "type": "integer",
           "minimum": 0,
-          "description": "Number of components."
+          "description": "Number of rows."
         },
         "group": {
           "$ref": "common.json#/$defs/AxisGroup",
@@ -150,14 +145,13 @@
           "description": "Optional suffix of the axis name. The axis name appends it after two underscores to the component types. It has no slash, because the axis name is one HDF5 path segment."
         }
       },
-      "description": "One entry for each component. The axis name is the component_type values of the columns, joined with two underscores. A subset adds two underscores and the subset value.",
+      "description": "One row for each tuple of entities, one entity per column, and every entity has an id. Use it for values about entities. Each row is one tuple. The axis name is the component_type values of the columns, joined with two underscores. A subset adds two underscores and the subset value.",
       "examples": [
         {
           "kind": "component",
           "columns": [
             {
-              "component_type": "ThermalStandard",
-              "has_ids": true
+              "component_type": "ThermalStandard"
             }
           ],
           "length": 76,
@@ -199,7 +193,7 @@
           "description": "The fixed string labels, in storage order. For example, primary, secondary, and tertiary."
         }
       },
-      "description": "An axis whose entries are fixed string labels, not components and not time steps. For example, the windings of a three-winding transformer. The axis name is the value of the name property.",
+      "description": "A fixed list of strings that are not entities, for example the windings of a three-winding transformer or the bounds of a limit. Use it for a dimension that is not an entity. Each row is one label. The axis name is the value of the name property.",
       "examples": [
         {
           "kind": "label",
@@ -209,6 +203,58 @@
             "secondary",
             "tertiary"
           ]
+        }
+      ]
+    },
+    "AggregateAxis": {
+      "type": "object",
+      "required": [
+        "kind",
+        "name",
+        "length",
+        "group"
+      ],
+      "additionalProperties": false,
+      "properties": {
+        "kind": {
+          "const": "aggregate",
+          "description": "Axis kind. The value \"aggregate\" selects the AggregateAxis schema."
+        },
+        "name": {
+          "$ref": "common.json#/$defs/SnakeName",
+          "not": {
+            "enum": [
+              "time",
+              "execution",
+              "horizon"
+            ]
+          },
+          "description": "Axis name. It is lower snake case and is not time, execution, or horizon."
+        },
+        "length": {
+          "type": "integer",
+          "minimum": 0,
+          "description": "Number of rows."
+        },
+        "group": {
+          "$ref": "common.json#/$defs/AxisGroup",
+          "description": "HDF5 group that holds the row labels and the member ids, offsets, and types."
+        },
+        "subset": {
+          "type": "string",
+          "not": {
+            "pattern": "/"
+          },
+          "description": "Optional suffix of the axis name. The axis name appends it after two underscores to the name. It has no slash, because the axis name is one HDF5 path segment."
+        }
+      },
+      "description": "One row for each set of entities that has no id of its own, for example a parallel branch group, the constraint row of a series chain, or a subnetwork. Each row stores a label and the ids and types of its members. The axis name is the value of the name property; a subset adds two underscores and the subset value.",
+      "examples": [
+        {
+          "kind": "aggregate",
+          "name": "branch_aggregates",
+          "length": 3,
+          "group": "/ED/axes/branch_aggregates"
         }
       ]
     }
@@ -228,6 +274,9 @@
     },
     {
       "$ref": "#/$defs/LabelAxis"
+    },
+    {
+      "$ref": "#/$defs/AggregateAxis"
     }
   ],
   "discriminator": {
@@ -237,7 +286,9 @@
       "execution": "#/$defs/ExecutionAxis",
       "horizon": "#/$defs/HorizonAxis",
       "component": "#/$defs/ComponentAxis",
-      "label": "#/$defs/LabelAxis"
+      "label": "#/$defs/LabelAxis",
+      "aggregate": "#/$defs/AggregateAxis"
     }
-  }
+  },
+  "description": "One dimension of the datasets of a model. Each element of an axis is a row. Pick the kind by what the rows are. Time, execution, and horizon say when. Component: one row per tuple of entities, every entity with an id; use it for values about entities. Label: a fixed list of strings that are not entities; use it for a dimension that is not an entity. Aggregate: one row per set of entities that has no id of its own; each row stores a label and its members' ids and types."
 }

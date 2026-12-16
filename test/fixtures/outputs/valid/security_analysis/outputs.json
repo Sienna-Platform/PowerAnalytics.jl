@@ -33,8 +33,7 @@
           "kind": "component",
           "columns": [
             {
-              "component_type": "ACBus",
-              "has_ids": true
+              "component_type": "ACBus"
             }
           ],
           "length": 73,
