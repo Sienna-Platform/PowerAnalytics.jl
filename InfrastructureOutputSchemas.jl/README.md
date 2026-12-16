@@ -23,6 +23,12 @@ document =
 
 In the document, `models` and `axes` are arrays. Each model has a `name`. A dataset lists axis names in `axes`.
 
+A dataset is identified by its `name`, which is unique in its model; the producer chooses it and a reader never parses it.
+`path` is `/<model name>/datasets/<name>`.
+`entry_type` names the producer's type for the values.
+`qualifiers` are constants of the whole array with snake_case keys and string values; a reader needs them to read the values correctly.
+`annotations` hold facts that only readers of one convention use; each value is a string, a number, or a boolean.
+
 A model can list `attachments`. Each attachment names an HDF5 group `/<model name>/attachments/<attachment name>`. The schema checks the `name`, `format`, and `format_version` fields. It does not check the group contents or that names are unique; InfrastructureSystems checks the names.
 
 Use an attachment only for data that a dataset or a table cannot hold. A dense array over the axes of the model is a dataset. A set of 1-D columns of the same length is a table. An attachment has no quantity kind and no units, and the generic reader does not read it. Each attachment format needs a reader that knows its layout.

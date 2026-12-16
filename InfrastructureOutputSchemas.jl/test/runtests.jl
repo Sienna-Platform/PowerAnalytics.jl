@@ -135,9 +135,56 @@ const REJECTED = [
             find_model(doc, "model")["tables"][1]["columns"][2]["base_reference"] = "system",
     ),
     (
-        "dataset without container",
+        "dataset without name",
         "single",
-        doc -> delete!(find_model(doc, "model")["datasets"][1], "container"),
+        doc -> delete!(find_model(doc, "model")["datasets"][1], "name"),
+    ),
+    (
+        "dataset name with a slash",
+        "single",
+        doc -> find_model(doc, "model")["datasets"][1]["name"] = "a/b",
+    ),
+    (
+        "dataset name ..",
+        "single",
+        doc -> find_model(doc, "model")["datasets"][1]["name"] = "..",
+    ),
+    (
+        "empty dataset name",
+        "single",
+        doc -> find_model(doc, "model")["datasets"][1]["name"] = "",
+    ),
+    (
+        "container as a dataset field",
+        "single",
+        doc -> find_model(doc, "model")["datasets"][1]["container"] = "variables",
+    ),
+    (
+        "meta as a dataset field",
+        "single",
+        doc -> find_model(doc, "model")["datasets"][1]["meta"] = "",
+    ),
+    (
+        "component_type as a dataset field",
+        "single",
+        doc -> find_model(doc, "model")["datasets"][1]["component_type"] = "ThermalStandard",
+    ),
+    (
+        "qualifiers key not snake_case",
+        "single",
+        doc -> find_model(doc, "model")["datasets"][1]["qualifiers"] = Dict("Bound" => "lower"),
+    ),
+    (
+        "qualifiers value not a string",
+        "single",
+        doc -> find_model(doc, "model")["datasets"][1]["qualifiers"] = Dict("bound" => 1),
+    ),
+    (
+        "annotations value not a scalar",
+        "single",
+        doc ->
+            find_model(doc, "model")["datasets"][1]["annotations"] =
+                Dict("container" => ["variables"]),
     ),
     (
         "dataset with horizon axis and no execution axis",
@@ -210,16 +257,6 @@ const REJECTED = [
             dataset["dtype"] = "i64"
             dataset["fill_value"] = 9223372036854775808
         end,
-    ),
-    (
-        "meta with a double underscore",
-        "single",
-        doc -> find_model(doc, "model")["datasets"][1]["meta"] = "a__b",
-    ),
-    (
-        "meta with a slash",
-        "single",
-        doc -> find_model(doc, "model")["datasets"][1]["meta"] = "a/b",
     ),
     ("unknown schema_version", "single", doc -> doc["schema_version"] = "0.2.0"),
     ("simulation kind without simulation block", "single", doc -> doc["kind"] = "simulation"),
@@ -353,6 +390,18 @@ end
             @test_throws SchemaValidationError decode(DOCUMENT, doc)
         end
     end
+end
+
+@testset "dataset with qualifiers and annotations" begin
+    raw = load_fixture("single")
+    dataset = find_model(raw, "model")["datasets"][1]
+    dataset["qualifiers"] = Dict("bound" => "lower")
+    dataset["annotations"] = Dict("container" => "variables", "rank" => 2, "final" => true)
+    decoded = decode(DOCUMENT, raw).models[1].datasets[1]
+    @test decoded.name == "ActivePowerVariable__ThermalStandard"
+    @test decoded.qualifiers.additional_properties == Dict("bound" => "lower")
+    @test decoded.annotations.additional_properties["rank"] === 2
+    @test decoded.annotations.additional_properties["final"] === true
 end
 
 @testset "an attachment validates" begin

@@ -502,6 +502,66 @@ function _encode(value::ContainerKind)
 end
 Base.string(value::ContainerKind) = string(value.value)
 
+@doc "    DatasetQualifiers\n\nNamed constants that hold for the whole array, with snake_case keys and string values. They tell apart datasets that share an entry type and entity types and hold values for the same rows, for example bound lower and bound upper. A reader needs them to read the values correctly."
+Base.@kwdef struct DatasetQualifiers
+    additional_properties::Dict{String,String} = Dict{String,String}()
+end
+_decode(::Type{DatasetQualifiers}, value) = _decode(DatasetQualifiers, value, true)
+function _decode(::Type{DatasetQualifiers}, _openapi_raw, _openapi_validate::Bool)
+    _openapi_validate && _validate_schema(_SPEC, (resource = "https://openapi.invalid/schema/external-5cf8c57a6c6f703b2210.json", pointer = "/properties/qualifiers"), _openapi_raw, "decoding DatasetQualifiers"; direction = :neutral)
+    _openapi_object = _object(_openapi_raw, "DatasetQualifiers")
+    _openapi_additional_properties = Dict{String,String}()
+    for (_openapi_key, _openapi_item) in _openapi_object
+        String(_openapi_key) in () && continue
+        _openapi_additional_properties[String(_openapi_key)] = _decode_zoned(String, _openapi_item, _openapi_validate)
+    end
+    return DatasetQualifiers(; additional_properties = _openapi_additional_properties)
+end
+function _encode(_openapi_value::DatasetQualifiers)
+    _openapi_output = JSON.Object{String,Any}()
+    for (_openapi_key, _openapi_item) in _openapi_value.additional_properties
+        haskey(_openapi_output, _openapi_key) && throw(ArgumentError("additional property conflicts with declared field: " * _openapi_key))
+        _openapi_output[_openapi_key] = _encode_zoned(_openapi_item)
+    end
+    return _validate_schema(_SPEC, (resource = "https://openapi.invalid/schema/external-5cf8c57a6c6f703b2210.json", pointer = "/properties/qualifiers"), _openapi_output, "encoding DatasetQualifiers"; direction = :neutral)
+end
+
+function _form_fields(_openapi_value::DatasetQualifiers)
+    _openapi_output = Pair{String,Any}[]
+    append!(_openapi_output, collect(_openapi_value.additional_properties))
+    return _openapi_output
+end
+
+@doc "    DatasetAnnotations\n\nFacts that only readers of one convention use. Each value is a string, a number, or a boolean. A reader that ignores them still reads every value correctly."
+Base.@kwdef struct DatasetAnnotations
+    additional_properties::Dict{String,Any} = Dict{String,Any}()
+end
+_decode(::Type{DatasetAnnotations}, value) = _decode(DatasetAnnotations, value, true)
+function _decode(::Type{DatasetAnnotations}, _openapi_raw, _openapi_validate::Bool)
+    _openapi_validate && _validate_schema(_SPEC, (resource = "https://openapi.invalid/schema/external-5cf8c57a6c6f703b2210.json", pointer = "/properties/annotations"), _openapi_raw, "decoding DatasetAnnotations"; direction = :neutral)
+    _openapi_object = _object(_openapi_raw, "DatasetAnnotations")
+    _openapi_additional_properties = Dict{String,Any}()
+    for (_openapi_key, _openapi_item) in _openapi_object
+        String(_openapi_key) in () && continue
+        _openapi_additional_properties[String(_openapi_key)] = _decode_zoned(Any, _openapi_item, _openapi_validate)
+    end
+    return DatasetAnnotations(; additional_properties = _openapi_additional_properties)
+end
+function _encode(_openapi_value::DatasetAnnotations)
+    _openapi_output = JSON.Object{String,Any}()
+    for (_openapi_key, _openapi_item) in _openapi_value.additional_properties
+        haskey(_openapi_output, _openapi_key) && throw(ArgumentError("additional property conflicts with declared field: " * _openapi_key))
+        _openapi_output[_openapi_key] = _encode_zoned(_openapi_item)
+    end
+    return _validate_schema(_SPEC, (resource = "https://openapi.invalid/schema/external-5cf8c57a6c6f703b2210.json", pointer = "/properties/annotations"), _openapi_output, "encoding DatasetAnnotations"; direction = :neutral)
+end
+
+function _form_fields(_openapi_value::DatasetAnnotations)
+    _openapi_output = Pair{String,Any}[]
+    append!(_openapi_output, collect(_openapi_value.additional_properties))
+    return _openapi_output
+end
+
 @doc "    DatasetDtype\n\nElement type of a dataset. A dataset needs a fixed-size type and a fill value, so str is not permitted."
 struct DatasetDtype
     value::String
@@ -550,12 +610,12 @@ function _form_fields(_openapi_value::DatasetLayout)
     return _openapi_output
 end
 
-@doc "    Dataset\n\nOne dense array of a model. The tuple entry_type, component_type, and meta identifies it in the model.\n\n- `container`: Store container that holds the entry.\n- `entry_type`: Name of the entry type.\n- `component_type`: Name of the component type. The entry has no component type when this field is absent.\n- `meta`: Optional entry label that separates entries with the same entry type and component type. It is empty when absent.\n- `axes`: Axis names, in the storage order of the array dimensions. The writer sets the order. Each name is the name of one axis of the model. A time, execution, or horizon axis has the name of its kind. A component axis joins the component_type values of its columns with two underscores, for example VariableReserve__ThermalStandard. A subset adds two underscores and the subset value, for example ThermalStandard__north. A label axis has the value of its name property, for example winding.\n- `dtype`: Element type of the array.\n- `fill_value`: Value of the array cells that no solve wrote. It must match dtype: f64 and f32 take a number or \"NaN\"; i64 and i32 take an integer in the range of the dtype; bool takes a boolean.\n- `quantity_kind`: Kind of the physical quantity. The domain convention gives the permitted names.\n- `unit_system`: Unit system of the values.\n- `units`: Unit of the values. It is pu for SYSTEM_BASE and COMPONENT_BASE.\n- `layout`: HDF5 chunking and filters of the array, as written.\n- `path`: HDF5 path of the array."
+@doc "    Dataset\n\nOne dense array of a model, identified by its name.\n\n- `name`: Name of the dataset, unique in its model. The producer chooses it; readers never parse it.\n- `entry_type`: Name of the producer's type for these values, such as a variable or expression type; for a dual, the constraint type. A convention may restrict the names.\n- `qualifiers`: Named constants that hold for the whole array, with snake_case keys and string values. They tell apart datasets that share an entry type and entity types and hold values for the same rows, for example bound lower and bound upper. A reader needs them to read the values correctly.\n- `annotations`: Facts that only readers of one convention use. Each value is a string, a number, or a boolean. A reader that ignores them still reads every value correctly.\n- `axes`: Axis names, in the storage order of the array dimensions. The writer sets the order. Each name is the name of one axis of the model. A time, execution, or horizon axis has the name of its kind. A component axis joins the component_type values of its columns with two underscores, for example OnlineReserve__ThermalStandard. A subset adds two underscores and the subset value, for example ThermalStandard__north. A label axis has the value of its name property, for example winding.\n- `dtype`: Element type of the array.\n- `fill_value`: Value of the array cells that no solve wrote. It must match dtype: f64 and f32 take a number or \"NaN\"; i64 and i32 take an integer in the range of the dtype; bool takes a boolean.\n- `quantity_kind`: Kind of the physical quantity. The domain convention gives the permitted names.\n- `unit_system`: Unit system of the values.\n- `units`: Unit of the values. It is pu for SYSTEM_BASE and COMPONENT_BASE.\n- `layout`: HDF5 chunking and filters of the array, as written.\n- `path`: HDF5 path of the array."
 Base.@kwdef struct Dataset
-    container::ContainerKind
+    name::String
     entry_type::String
-    component_type::Union{Absent,Nothing,String} = ABSENT
-    meta::String
+    qualifiers::Union{Absent,DatasetQualifiers,Nothing} = ABSENT
+    annotations::Union{Absent,DatasetAnnotations,Nothing} = ABSENT
     axes::Vector{String}
     dtype::DatasetDtype
     fill_value::Any
@@ -569,10 +629,10 @@ _decode(::Type{Dataset}, value) = _decode(Dataset, value, true)
 function _decode(::Type{Dataset}, _openapi_raw, _openapi_validate::Bool)
     _openapi_validate && _validate_schema(_SPEC, (resource = "https://openapi.invalid/schema/external-5cf8c57a6c6f703b2210.json", pointer = ""), _openapi_raw, "decoding Dataset"; direction = :neutral)
     _openapi_object = _object(_openapi_raw, "Dataset")
-    _openapi_field_container = _decode_zoned(ContainerKind, _required(_openapi_object, "container", "Dataset"), _openapi_validate)
+    _openapi_field_name = _decode_zoned(String, _required(_openapi_object, "name", "Dataset"), _openapi_validate)
     _openapi_field_entry_type = _decode_zoned(String, _required(_openapi_object, "entry_type", "Dataset"), _openapi_validate)
-    _openapi_field_component_type = haskey(_openapi_object, "component_type") ? _decode_zoned(Union{Absent,Nothing,String}, _openapi_object["component_type"], _openapi_validate) : ABSENT
-    _openapi_field_meta = _decode_zoned(String, _required(_openapi_object, "meta", "Dataset"), _openapi_validate)
+    _openapi_field_qualifiers = haskey(_openapi_object, "qualifiers") ? _decode_zoned(Union{Absent,DatasetQualifiers,Nothing}, _openapi_object["qualifiers"], _openapi_validate) : ABSENT
+    _openapi_field_annotations = haskey(_openapi_object, "annotations") ? _decode_zoned(Union{Absent,DatasetAnnotations,Nothing}, _openapi_object["annotations"], _openapi_validate) : ABSENT
     _openapi_field_axes = _decode_zoned(Vector{String}, _required(_openapi_object, "axes", "Dataset"), _openapi_validate)
     _openapi_field_dtype = _decode_zoned(DatasetDtype, _required(_openapi_object, "dtype", "Dataset"), _openapi_validate)
     _openapi_field_fill_value = _decode_zoned(Any, _required(_openapi_object, "fill_value", "Dataset"), _openapi_validate)
@@ -581,16 +641,16 @@ function _decode(::Type{Dataset}, _openapi_raw, _openapi_validate::Bool)
     _openapi_field_units = _decode_zoned(String, _required(_openapi_object, "units", "Dataset"), _openapi_validate)
     _openapi_field_layout = _decode_zoned(DatasetLayout, _required(_openapi_object, "layout", "Dataset"), _openapi_validate)
     _openapi_field_path = _decode_zoned(String, _required(_openapi_object, "path", "Dataset"), _openapi_validate)
-    _openapi_unknown = setdiff(String.(collect(keys(_openapi_object))), collect(("container","entry_type","component_type","meta","axes","dtype","fill_value","quantity_kind","unit_system","units","layout","path")))
+    _openapi_unknown = setdiff(String.(collect(keys(_openapi_object))), collect(("name","entry_type","qualifiers","annotations","axes","dtype","fill_value","quantity_kind","unit_system","units","layout","path")))
     !_openapi_validate || isempty(_openapi_unknown) || throw(DecodeError("unknown fields while decoding Dataset: " * join(_openapi_unknown, ", ")))
-    return Dataset(; container = _openapi_field_container, entry_type = _openapi_field_entry_type, component_type = _openapi_field_component_type, meta = _openapi_field_meta, axes = _openapi_field_axes, dtype = _openapi_field_dtype, fill_value = _openapi_field_fill_value, quantity_kind = _openapi_field_quantity_kind, unit_system = _openapi_field_unit_system, units = _openapi_field_units, layout = _openapi_field_layout, path = _openapi_field_path)
+    return Dataset(; name = _openapi_field_name, entry_type = _openapi_field_entry_type, qualifiers = _openapi_field_qualifiers, annotations = _openapi_field_annotations, axes = _openapi_field_axes, dtype = _openapi_field_dtype, fill_value = _openapi_field_fill_value, quantity_kind = _openapi_field_quantity_kind, unit_system = _openapi_field_unit_system, units = _openapi_field_units, layout = _openapi_field_layout, path = _openapi_field_path)
 end
 function _encode(_openapi_value::Dataset)
     _openapi_output = JSON.Object{String,Any}()
-    _openapi_value.container isa Absent || (_openapi_output["container"] = _encode_zoned(_openapi_value.container))
+    _openapi_value.name isa Absent || (_openapi_output["name"] = _encode_zoned(_openapi_value.name))
     _openapi_value.entry_type isa Absent || (_openapi_output["entry_type"] = _encode_zoned(_openapi_value.entry_type))
-    _openapi_value.component_type isa Absent || (_openapi_output["component_type"] = _encode_zoned(_openapi_value.component_type))
-    _openapi_value.meta isa Absent || (_openapi_output["meta"] = _encode_zoned(_openapi_value.meta))
+    _openapi_value.qualifiers isa Absent || (_openapi_output["qualifiers"] = _encode_zoned(_openapi_value.qualifiers))
+    _openapi_value.annotations isa Absent || (_openapi_output["annotations"] = _encode_zoned(_openapi_value.annotations))
     _openapi_value.axes isa Absent || (_openapi_output["axes"] = _encode_zoned(_openapi_value.axes))
     _openapi_value.dtype isa Absent || (_openapi_output["dtype"] = _encode_zoned(_openapi_value.dtype))
     _openapi_value.fill_value isa Absent || (_openapi_output["fill_value"] = _encode_zoned(_openapi_value.fill_value))
@@ -604,10 +664,10 @@ end
 
 function _form_fields(_openapi_value::Dataset)
     _openapi_output = Pair{String,Any}[]
-    _openapi_value.container isa Absent || push!(_openapi_output, "container" => _openapi_value.container)
+    _openapi_value.name isa Absent || push!(_openapi_output, "name" => _openapi_value.name)
     _openapi_value.entry_type isa Absent || push!(_openapi_output, "entry_type" => _openapi_value.entry_type)
-    _openapi_value.component_type isa Absent || push!(_openapi_output, "component_type" => _openapi_value.component_type)
-    _openapi_value.meta isa Absent || push!(_openapi_output, "meta" => _openapi_value.meta)
+    _openapi_value.qualifiers isa Absent || push!(_openapi_output, "qualifiers" => _openapi_value.qualifiers)
+    _openapi_value.annotations isa Absent || push!(_openapi_output, "annotations" => _openapi_value.annotations)
     _openapi_value.axes isa Absent || push!(_openapi_output, "axes" => _openapi_value.axes)
     _openapi_value.dtype isa Absent || push!(_openapi_output, "dtype" => _openapi_value.dtype)
     _openapi_value.fill_value isa Absent || push!(_openapi_output, "fill_value" => _openapi_value.fill_value)

@@ -2,9 +2,8 @@
   "$schema": "https://json-schema.org/draft/2020-12/schema",
   "type": "object",
   "required": [
-    "container",
+    "name",
     "entry_type",
-    "meta",
     "axes",
     "dtype",
     "fill_value",
@@ -16,21 +15,38 @@
   ],
   "additionalProperties": false,
   "properties": {
-    "container": {
-      "$ref": "common.json#/$defs/ContainerKind",
-      "description": "Store container that holds the entry."
+    "name": {
+      "$ref": "common.json#/$defs/PathName",
+      "description": "Name of the dataset, unique in its model. The producer chooses it; readers never parse it."
     },
     "entry_type": {
       "$ref": "common.json#/$defs/CamelCaseName",
-      "description": "Name of the entry type."
+      "description": "Name of the producer's type for these values, such as a variable or expression type; for a dual, the constraint type. A convention may restrict the names."
     },
-    "component_type": {
-      "$ref": "common.json#/$defs/CamelCaseName",
-      "description": "Name of the component type. The entry has no component type when this field is absent."
+    "qualifiers": {
+      "type": "object",
+      "propertyNames": {
+        "$ref": "common.json#/$defs/SnakeName"
+      },
+      "additionalProperties": {
+        "type": "string"
+      },
+      "default": {},
+      "description": "Named constants that hold for the whole array, with snake_case keys and string values. They tell apart datasets that share an entry type and entity types and hold values for the same rows, for example bound lower and bound upper. A reader needs them to read the values correctly."
     },
-    "meta": {
-      "$ref": "common.json#/$defs/Meta",
-      "description": "Optional entry label that separates entries with the same entry type and component type. It is empty when absent."
+    "annotations": {
+      "type": "object",
+      "additionalProperties": {
+        "not": {
+          "type": [
+            "object",
+            "array",
+            "null"
+          ]
+        }
+      },
+      "default": {},
+      "description": "Facts that only readers of one convention use. Each value is a string, a number, or a boolean. A reader that ignores them still reads every value correctly."
     },
     "axes": {
       "type": "array",
@@ -39,7 +55,7 @@
       "items": {
         "type": "string"
       },
-      "description": "Axis names, in the storage order of the array dimensions. The writer sets the order. Each name is the name of one axis of the model. A time, execution, or horizon axis has the name of its kind. A component axis joins the component_type values of its columns with two underscores, for example VariableReserve__ThermalStandard. A subset adds two underscores and the subset value, for example ThermalStandard__north. A label axis has the value of its name property, for example winding.",
+      "description": "Axis names, in the storage order of the array dimensions. The writer sets the order. Each name is the name of one axis of the model. A time, execution, or horizon axis has the name of its kind. A component axis joins the component_type values of its columns with two underscores, for example OnlineReserve__ThermalStandard. A subset adds two underscores and the subset value, for example ThermalStandard__north. A label axis has the value of its name property, for example winding.",
       "examples": [
         [
           "execution",
@@ -48,7 +64,7 @@
         ],
         [
           "execution",
-          "VariableReserve__ThermalStandard",
+          "OnlineReserve__ThermalStandard",
           "horizon"
         ],
         [
@@ -234,5 +250,5 @@
       "description": "HDF5 storage layout of an array. A reader uses it to plan partial reads."
     }
   },
-  "description": "One dense array of a model. The tuple entry_type, component_type, and meta identifies it in the model."
+  "description": "One dense array of a model, identified by its name."
 }

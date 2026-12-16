@@ -53,7 +53,7 @@
           "kind": "component",
           "columns": [
             {
-              "component_type": "VariableReserve",
+              "component_type": "OnlineReserve",
               "has_ids": true
             },
             {
@@ -62,15 +62,13 @@
             }
           ],
           "length": 152,
-          "group": "/model/axes/VariableReserve__ThermalStandard"
+          "group": "/model/axes/OnlineReserve__ThermalStandard"
         }
       ],
       "datasets": [
         {
-          "container": "variables",
+          "name": "ActivePowerVariable__ThermalStandard",
           "entry_type": "ActivePowerVariable",
-          "component_type": "ThermalStandard",
-          "meta": "",
           "quantity_kind": "ActivePower",
           "units": "pu",
           "unit_system": "SYSTEM_BASE",
@@ -92,13 +90,14 @@
               "deflate:3"
             ]
           },
-          "path": "/model/datasets/ActivePowerVariable__ThermalStandard"
+          "path": "/model/datasets/ActivePowerVariable__ThermalStandard",
+          "annotations": {
+            "container": "variables"
+          }
         },
         {
-          "container": "variables",
+          "name": "OnVariable__ThermalStandard",
           "entry_type": "OnVariable",
-          "component_type": "ThermalStandard",
-          "meta": "",
           "quantity_kind": "Dimensionless",
           "units": "1",
           "unit_system": "NATURAL_UNITS",
@@ -120,19 +119,20 @@
               "deflate:3"
             ]
           },
-          "path": "/model/datasets/OnVariable__ThermalStandard"
+          "path": "/model/datasets/OnVariable__ThermalStandard",
+          "annotations": {
+            "container": "variables"
+          }
         },
         {
-          "container": "variables",
+          "name": "ActivePowerReserveVariable__ThermalStandard__OnlineReserve__ReserveUp",
           "entry_type": "ActivePowerReserveVariable",
-          "component_type": "VariableReserve",
-          "meta": "Reserve_Up",
           "quantity_kind": "ActivePower",
           "units": "pu",
           "unit_system": "SYSTEM_BASE",
           "axes": [
             "execution",
-            "VariableReserve__ThermalStandard",
+            "OnlineReserve__ThermalStandard",
             "horizon"
           ],
           "dtype": "f64",
@@ -148,13 +148,14 @@
               "deflate:3"
             ]
           },
-          "path": "/model/datasets/ActivePowerReserveVariable__VariableReserve__Reserve_Up"
+          "path": "/model/datasets/ActivePowerReserveVariable__ThermalStandard__OnlineReserve__ReserveUp",
+          "annotations": {
+            "container": "variables"
+          }
         },
         {
-          "container": "expressions",
+          "name": "ProductionCostExpression__ThermalStandard",
           "entry_type": "ProductionCostExpression",
-          "component_type": "ThermalStandard",
-          "meta": "",
           "quantity_kind": "Money",
           "units": "USD",
           "unit_system": "NATURAL_UNITS",
@@ -176,7 +177,10 @@
               "deflate:3"
             ]
           },
-          "path": "/model/datasets/ProductionCostExpression__ThermalStandard"
+          "path": "/model/datasets/ProductionCostExpression__ThermalStandard",
+          "annotations": {
+            "container": "expressions"
+          }
         }
       ],
       "tables": [

@@ -52,10 +52,8 @@
       ],
       "datasets": [
         {
-          "container": "aux_variables",
+          "name": "PowerFlowVoltageMagnitude__ACBus",
           "entry_type": "PowerFlowVoltageMagnitude",
-          "component_type": "ACBus",
-          "meta": "",
           "quantity_kind": "Voltage",
           "units": "pu",
           "unit_system": "COMPONENT_BASE",
@@ -78,9 +76,8 @@
           "path": "/model/datasets/PowerFlowVoltageMagnitude__ACBus"
         },
         {
-          "container": "aux_variables",
+          "name": "PowerFlowConverged",
           "entry_type": "PowerFlowConverged",
-          "meta": "",
           "quantity_kind": "Dimensionless",
           "units": "1",
           "unit_system": "NATURAL_UNITS",
