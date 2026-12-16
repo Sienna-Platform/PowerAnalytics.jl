@@ -1,6 +1,3 @@
-# Dataset key of one full wide read.
-const _WideFrameKey = Tuple{String, String, String}
-
 """
 An outputs artifact opened for reading, with the system it describes.
 Use `load_outputs` to create one.
@@ -11,11 +8,11 @@ struct LoadedOutputs <: IS.Outputs
     system::PSY.System
     # ponytail: holds one full frame per dataset read until `o` is freed. Add an eviction rule
     # when one session reads more datasets than memory holds.
-    wide_frames::Dict{_WideFrameKey, DataFrame}
+    wide_frames::Dict{String, DataFrame}
 end
 
 function LoadedOutputs(reader::IS.OutputsReader, model::String, system::PSY.System)
-    return LoadedOutputs(reader, model, system, Dict{_WideFrameKey, DataFrame}())
+    return LoadedOutputs(reader, model, system, Dict{String, DataFrame}())
 end
 
 IS.get_source_data(o::LoadedOutputs) = o.system

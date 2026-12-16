@@ -13,55 +13,120 @@ An output variable named by its entry-type name rather than by the type itself.
 
 PowerAnalytics reads outputs produced by packages it does not depend on — the power
 variables live in PowerOperationsModels — so those entries are named, not typed. Give the
-bare entry name, e.g. `VariableName("ActivePowerVariable")`; the component type is appended
-at read time to form the encoded key the outputs store uses.
+entry-type name, e.g. `VariableName("ActivePowerVariable")`. A read for a component selects
+the dataset of that entry type whose component columns are the component's type and whose
+qualifiers equal `qualifiers`, e.g. `Dict("bound" => "upper")`. [`read_key_wide`](@ref)
+takes the dataset name instead, e.g. `VariableName("ActivePowerVariable__ThermalStandard")`.
+A read throws `ArgumentError` when the dataset's `container` annotation is not
+`"variables"`.
 
 See also: [`AuxVariableName`](@ref)
 """
 struct VariableName <: AbstractNamedKey
     name::String
+    qualifiers::Dict{String, String}
+end
+
+function VariableName(
+    name::AbstractString;
+    qualifiers::AbstractDict = Dict{String, String}(),
+)
+    return VariableName(String(name), Dict{String, String}(qualifiers))
 end
 
 """
 An output auxiliary variable named by its entry-type name rather than by the type itself.
+A read throws `ArgumentError` when the dataset's `container` annotation is not
+`"aux_variables"`.
 
 See also: [`VariableName`](@ref)
 """
 struct AuxVariableName <: AbstractNamedKey
     name::String
+    qualifiers::Dict{String, String}
+end
+
+function AuxVariableName(
+    name::AbstractString;
+    qualifiers::AbstractDict = Dict{String, String}(),
+)
+    return AuxVariableName(String(name), Dict{String, String}(qualifiers))
 end
 
 """
 An output parameter named by its entry-type name rather than by the type itself.
+A read throws `ArgumentError` when the dataset's `container` annotation is not
+`"parameters"`.
 
 See also: [`VariableName`](@ref)
 """
 struct ParameterName <: AbstractNamedKey
     name::String
+    qualifiers::Dict{String, String}
+end
+
+function ParameterName(
+    name::AbstractString;
+    qualifiers::AbstractDict = Dict{String, String}(),
+)
+    return ParameterName(String(name), Dict{String, String}(qualifiers))
 end
 
 """
 An output expression named by its entry-type name rather than by the type itself.
+A read throws `ArgumentError` when the dataset's `container` annotation is not
+`"expressions"`.
 
 See also: [`VariableName`](@ref)
 """
 struct ExpressionName <: AbstractNamedKey
     name::String
+    qualifiers::Dict{String, String}
+end
+
+function ExpressionName(
+    name::AbstractString;
+    qualifiers::AbstractDict = Dict{String, String}(),
+)
+    return ExpressionName(String(name), Dict{String, String}(qualifiers))
 end
 
 """
 The dual of an output constraint, named by its entry-type name rather than by the type itself.
 
 The dual is read in natural units: a dual of a power constraint is in USD/MWh. A dual keeps
-the sign the solver gave it.
+the sign the solver gave it. A read throws `ArgumentError` when the dataset's `container`
+annotation is not `"duals"`.
 
 See also: [`VariableName`](@ref)
 """
 struct DualName <: AbstractNamedKey
     name::String
+    qualifiers::Dict{String, String}
+end
+
+function DualName(name::AbstractString; qualifiers::AbstractDict = Dict{String, String}())
+    return DualName(String(name), Dict{String, String}(qualifiers))
 end
 
 get_name(key::AbstractNamedKey) = key.name
+get_qualifiers(key::AbstractNamedKey) = key.qualifiers
+
+# The `qualifiers` field is a `Dict`, which the default `==` of a struct compares by identity.
+function Base.:(==)(a::T, b::T) where {T <: AbstractNamedKey}
+    return get_name(a) == get_name(b) && get_qualifiers(a) == get_qualifiers(b)
+end
+
+function Base.hash(key::AbstractNamedKey, h::UInt)
+    return hash(get_qualifiers(key), hash(get_name(key), hash(typeof(key), h)))
+end
+
+# The `container` annotation of the datasets each key kind reads.
+_container_name(::Type{VariableName}) = "variables"
+_container_name(::Type{AuxVariableName}) = "aux_variables"
+_container_name(::Type{ParameterName}) = "parameters"
+_container_name(::Type{ExpressionName}) = "expressions"
+_container_name(::Type{DualName}) = "duals"
 
 "Pull `comp`'s column out of a wide output frame, erroring with context when it is absent."
 function _select_component_column(df::DataFrame, comp::Component, entry)
@@ -120,20 +185,125 @@ function _entry_frame(
     start_time,
     len,
 ) where {T}
-    name = get_name(entry) * COMPONENT_NAME_DELIMITER * string(nameof(T))
-    return _wide_frame(o, _find_dataset(o, name), start_time, len)
+    d = _select_dataset(o, entry, [string(nameof(T))])
+    return _wide_frame(o, d, start_time, len)
 end
 
 function _find_dataset(o::LoadedOutputs, name::AbstractString)
     datasets = IS.get_datasets(get_model(o))
-    i = findfirst(d -> IS.dataset_name(d) == name, datasets)
+    i = findfirst(d -> IS.get_name(d) == name, datasets)
     if isnothing(i)
         throw(NoOutputError("model $(get_model_name(o)) has no dataset $name"))
     end
     return datasets[i]
 end
 
-_find_dataset(o::LoadedOutputs, key::AbstractNamedKey) = _find_dataset(o, get_name(key))
+function _find_dataset(o::LoadedOutputs, key::AbstractNamedKey)
+    d = _find_dataset(o, get_name(key))
+    _check_container(o, d, key)
+    _check_qualifiers(o, d, key)
+    return d
+end
+
+# The name selects the dataset, so a key without qualifiers needs no check.
+function _check_qualifiers(o::LoadedOutputs, d::IS.OutputDataset, key::AbstractNamedKey)
+    qualifiers = get_qualifiers(key)
+    if isempty(qualifiers) || qualifiers == IS.get_qualifiers(d)
+        return
+    end
+    throw(
+        ArgumentError(
+            "model $(get_model_name(o)): dataset $(IS.get_name(d)) has qualifiers " *
+            "$(_qualifier_text(IS.get_qualifiers(d))), and the key gives " *
+            _qualifier_text(qualifiers),
+        ),
+    )
+end
+
+# A dataset without a `container` annotation, such as a power-flow output, reads with any
+# key kind.
+function _check_container(o::LoadedOutputs, d::IS.OutputDataset, key::AbstractNamedKey)
+    annotations = IS.get_annotations(d)
+    if !haskey(annotations, "container")
+        return
+    end
+    container = annotations["container"]
+    expected = _container_name(typeof(key))
+    if container != expected
+        throw(
+            ArgumentError(
+                "model $(get_model_name(o)): dataset $(IS.get_name(d)) is in container " *
+                "$container, and a $(nameof(typeof(key))) reads container $expected",
+            ),
+        )
+    end
+    return
+end
+
+_qualifier_text(qualifiers::AbstractDict) =
+    "{" * join(("$k = $v" for (k, v) in sort!(collect(qualifiers))), ", ") * "}"
+
+_column_types_text(types::Vector{Vector{String}}) =
+    join(("[" * join(t, ", ") * "]" for t in types), ", ")
+
+function _dataset_text(model::IS.OutputsModel, d::IS.OutputDataset)
+    return "$(IS.get_name(d)) (qualifiers $(_qualifier_text(IS.get_qualifiers(d))), " *
+           "component columns $(_column_types_text(IS.component_column_types(model, d))))"
+end
+
+function _datasets_text(model::IS.OutputsModel, datasets::Vector{IS.OutputDataset})
+    return join((_dataset_text(model, d) for d in datasets), "; ")
+end
+
+"""
+Return the dataset of `o` whose entry type is the name of `key`, whose qualifiers equal those
+of `key`, and whose one component axis has the columns `column_types`. Throw `NoOutputError`
+when no dataset matches and `ArgumentError` when several do; both list the candidates. Throw
+`ArgumentError` when the dataset's `container` annotation does not match the kind of `key`.
+"""
+function _select_dataset(
+    o::LoadedOutputs,
+    key::AbstractNamedKey,
+    column_types::Vector{String},
+)
+    model = get_model(o)
+    entry_type = get_name(key)
+    candidates = filter(d -> IS.get_entry_type(d) == entry_type, IS.get_datasets(model))
+    matches = filter(
+        d ->
+            IS.get_qualifiers(d) == get_qualifiers(key) &&
+                IS.component_column_types(model, d) == [column_types],
+        candidates,
+    )
+    wanted =
+        "qualifiers $(_qualifier_text(get_qualifiers(key))) and component columns " *
+        _column_types_text([column_types])
+    if isempty(matches)
+        found = if isempty(candidates)
+            "The model has no dataset of entry type $entry_type."
+        else
+            "The datasets of entry type $entry_type: $(_datasets_text(model, candidates))."
+        end
+        throw(
+            NoOutputError(
+                "model $(get_model_name(o)): no dataset of entry type $entry_type has " *
+                "$wanted. $found",
+            ),
+        )
+    end
+    if length(matches) > 1
+        throw(
+            ArgumentError(
+                "model $(get_model_name(o)): $(length(matches)) datasets of entry type " *
+                "$entry_type have $wanted: $(_datasets_text(model, matches)). " *
+                "Read one by its name with `read_key_wide`.",
+            ),
+        )
+    end
+    d = only(matches)
+    _check_container(o, d, key)
+    return d
+end
 
 function _labels(o::LoadedOutputs, d, axis::IS.ComponentAxis)
     data = IS.read_axis_data(get_reader(o), get_model_name(o), IS.axis_name(axis))
@@ -141,7 +311,7 @@ function _labels(o::LoadedOutputs, d, axis::IS.ComponentAxis)
     if size(labels, 1) != 1
         throw(
             ArgumentError(
-                "model $(get_model_name(o)): dataset $(IS.dataset_name(d)) has " *
+                "model $(get_model_name(o)): dataset $(IS.get_name(d)) has " *
                 "$(size(labels, 1)) columns per component, the wide read shows one",
             ),
         )
@@ -209,9 +379,7 @@ function _read_executions(o::LoadedOutputs, d::IS.OutputDataset, executions)
     arr, _ = IS.read_dataset(
         get_reader(o),
         get_model_name(o),
-        IS.get_entry_type(d),
-        IS.get_component_type(d);
-        meta = IS.get_meta(d),
+        IS.get_name(d);
         execution = executions,
     )
     return arr
@@ -236,7 +404,7 @@ function _read_layout(
     o, d, start_time, len,
 )
     horizon, component, exec = axes
-    n = _steps_per_execution(exec, horizon, o, "dataset $(IS.dataset_name(d))")
+    n = _steps_per_execution(exec, horizon, o, "dataset $(IS.get_name(d))")
     ts = _joined_timestamps(IS.axis_timestamps(exec), horizon, n)
     rows = _window(ts, start_time, len)
     executions = _execution_range(rows, n)
@@ -273,7 +441,7 @@ function _read_layout(axes, o, d, start_time, len)
     throw(
         ArgumentError(
             "model $(get_model_name(o)): the wide read cannot show dataset " *
-            "$(IS.dataset_name(d)) with axes $(join(reverse(map(IS.axis_name, axes)), ", "))",
+            "$(IS.get_name(d)) with axes $(join(reverse(map(IS.axis_name, axes)), ", "))",
         ),
     )
 end
@@ -300,7 +468,7 @@ end
 # The full wide frame of `d`, read once per `o`. Callers copy before a change.
 function _wide_frame(o::LoadedOutputs, d::IS.OutputDataset, ::Nothing, ::Nothing)
     return get!(() -> _read_frame(o, d, nothing, nothing), _get_wide_frames(o),
-        IS.dataset_key(d))
+        IS.get_name(d))
 end
 
 # A window is sliced from the cached full frame, so the cache holds one frame per dataset.
@@ -312,8 +480,10 @@ end
 """
 Read a named key from `o` as a wide `DataFrame`: `$DATETIME_COL` plus one column per
 component label, in natural units. Decision-model executions join into one time axis.
-`key` names the dataset as `<EntryType>$(COMPONENT_NAME_DELIMITER)<ComponentType>`, with an
-optional `$(COMPONENT_NAME_DELIMITER)<meta>`.
+`key` holds the dataset name, e.g. `VariableName("ActivePowerVariable__ThermalStandard")`.
+Throw `NoOutputError` when the model has no dataset of that name, and `ArgumentError` when
+the dataset's `container` annotation does not match the kind of `key` or when `key` gives
+qualifiers that differ from the dataset's.
 """
 function read_key_wide(
     o::LoadedOutputs,

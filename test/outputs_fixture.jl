@@ -1,29 +1,3 @@
-module OutputsFixtureKeys
-import InfrastructureSystems as IS
-import InfrastructureOptimizationModels as IOM
-
-struct ActivePowerVariable <: IOM.VariableType end
-IOM.output_unit_system(::Type{ActivePowerVariable}) = IS.SU
-IOM.quantity_kind(::Type{ActivePowerVariable}) = "ActivePower"
-
-struct ProductionCostExpression <: IOM.ExpressionType end
-IOM.output_unit_system(::Type{ProductionCostExpression}) = IS.NU
-IOM.quantity_kind(::Type{ProductionCostExpression}) = "Money"
-IOM.natural_units(::Type{ProductionCostExpression}) = "\$"
-
-struct ActivePowerTimeSeriesParameter <: IOM.TimeSeriesParameter end
-IOM.output_unit_system(::Type{ActivePowerTimeSeriesParameter}) = IS.SU
-IOM.quantity_kind(::Type{ActivePowerTimeSeriesParameter}) = "ActivePower"
-
-struct NodalBalanceConstraint <: IOM.ConstraintType end
-IOM.output_unit_system(::Type{NodalBalanceConstraint}) = IS.SU
-IOM.quantity_kind(::Type{NodalBalanceConstraint}) = "CostPerEnergy"
-
-struct VoltageMagnitude <: IOM.AuxVariableType end
-IOM.output_unit_system(::Type{VoltageMagnitude}) = IS.CU
-IOM.quantity_kind(::Type{VoltageMagnitude}) = "Voltage"
-end
-
 const FIXTURE_BASE_POWER = 100.0
 const FIXTURE_START = Dates.DateTime(2024, 1, 1)
 const FIXTURE_DATASET_OFFSETS = Dict(
@@ -32,6 +6,17 @@ const FIXTURE_DATASET_OFFSETS = Dict(
     "VoltageMagnitude" => 0.5,
     "ActivePowerTimeSeriesParameter" => 0.75,
     "NodalBalanceConstraint" => 0.875,
+    "FlowRateConstraint" => 0.0625,
+)
+
+# Container, quantity kind, unit system, and natural units of each fixture entry type.
+const FIXTURE_ENTRY_UNITS = Dict(
+    "ActivePowerVariable" => ("variables", "ActivePower", IS.SU, ""),
+    "ProductionCostExpression" => ("expressions", "Money", IS.NU, "\$"),
+    "VoltageMagnitude" => ("aux_variables", "Voltage", IS.CU, ""),
+    "NodalBalanceConstraint" => ("duals", "CostPerEnergy", IS.SU, ""),
+    "ActivePowerTimeSeriesParameter" => ("parameters", "ActivePower", IS.SU, ""),
+    "FlowRateConstraint" => ("duals", "CostPerEnergy", IS.SU, ""),
 )
 
 function _error_message(f)
@@ -60,17 +45,83 @@ function _fixture_axis_data(
     return IS.AxisData(reshape(ids, 1, :), reshape(labels, 1, :))
 end
 
+# One dataset of the fixture. Its cells are `sign` times the fixture values of `entry_type`.
+function _fixture_dataset(
+    entry_type::String,
+    ::Type{C};
+    suffix::String = "",
+    qualifiers::Dict{String, String} = Dict{String, String}(),
+    sign::Float64 = 1.0,
+) where {C <: PSY.Component}
+    return (
+        name = string(entry_type, "__", nameof(C), suffix),
+        entry_type = entry_type,
+        component_type = C,
+        qualifiers = qualifiers,
+        sign = sign,
+    )
+end
+
+function _fixture_datasets(with_bounds::Bool)
+    datasets = [
+        _fixture_dataset("ActivePowerVariable", PSY.ThermalStandard),
+        _fixture_dataset("ProductionCostExpression", PSY.ThermalStandard),
+        _fixture_dataset("VoltageMagnitude", PSY.ACBus),
+        _fixture_dataset("NodalBalanceConstraint", PSY.ACBus),
+        _fixture_dataset("ActivePowerTimeSeriesParameter", PSY.PowerLoad),
+    ]
+    if with_bounds
+        push!(
+            datasets,
+            _fixture_dataset(
+                "FlowRateConstraint", PSY.Line;
+                suffix = "__lb", qualifiers = Dict("bound" => "lower"), sign = -1.0,
+            ),
+            _fixture_dataset(
+                "FlowRateConstraint", PSY.Line;
+                suffix = "__ub", qualifiers = Dict("bound" => "upper"),
+            ),
+        )
+    end
+    return datasets
+end
+
+function _fixture_descriptor(dataset, axes::Vector{IS.OutputAxis})
+    container, kind, unit_system, natural_units = FIXTURE_ENTRY_UNITS[dataset.entry_type]
+    return IS.dataset_descriptor(
+        dataset.name,
+        dataset.entry_type,
+        axes;
+        quantity_kind = kind,
+        unit_system = unit_system,
+        natural_units = natural_units,
+        qualifiers = dataset.qualifiers,
+        annotations = Dict("container" => container),
+    )
+end
+
 """
     write_synthetic_outputs(dir, sys; model_type = "decision", executions = 2, horizon = 4,
-        interval_steps = 2, status = :success, models = ["model"]) -> dir
+        interval_steps = 2, status = :success, models = ["model"], with_base_power = true,
+        nan_execution = 0, with_bounds = false) -> dir
 
 Write a small outputs artifact for `sys` into `dir`, and the bundle of `sys` beside it.
-Every model holds the datasets `ActivePowerVariable` and `ProductionCostExpression` on
-`ThermalStandard`, `VoltageMagnitude` and `NodalBalanceConstraint` (SU, `CostPerEnergy`,
-container `duals`) on `ACBus`, `ActivePowerTimeSeriesParameter` (SU,
-`ActivePower`, container `parameters`) on `PowerLoad`, and the table `optimizer_stats`
-(`execution` i64, `objective` f64, one row per execution). The settings hold
-`base_power = FIXTURE_BASE_POWER`. Component labels are sorted names.
+Every model holds these datasets, each named `<entry type>__<component type>` and annotated
+with its container:
+
+| Entry type | Component type | Units | Container |
+|---|---|---|---|
+| `ActivePowerVariable` | `ThermalStandard` | SU, `ActivePower` | `variables` |
+| `ProductionCostExpression` | `ThermalStandard` | NU, `Money` | `expressions` |
+| `VoltageMagnitude` | `ACBus` | CU, `Voltage` | `aux_variables` |
+| `NodalBalanceConstraint` | `ACBus` | SU, `CostPerEnergy` | `duals` |
+| `ActivePowerTimeSeriesParameter` | `PowerLoad` | SU, `ActivePower` | `parameters` |
+
+and the table `optimizer_stats` (`execution` i64, `objective` f64, one row per execution).
+The settings hold `base_power = FIXTURE_BASE_POWER`. Component labels are sorted names.
+`with_bounds = true` adds the `FlowRateConstraint` duals `FlowRateConstraint__Line__lb`
+(qualifiers `bound = lower`) and `FlowRateConstraint__Line__ub` (`bound = upper`) on `Line`,
+both SU `CostPerEnergy`.
 
 `model_type = "decision"`: axes `[execution, component, horizon]`, or `[execution,
 component]` when `horizon == 1`. Execution `e` starts at `2024-01-01 + (e - 1) *
@@ -80,7 +131,9 @@ time steps of one hour, and `executions` is ignored.
 Cell values: `10000e + 100c + h + offset`. `e` is the execution (1-based), `c` the position
 of the label, `h` the horizon or time step (1-based). The offset is 0.0 for
 `ActivePowerVariable`, 0.25 for `ProductionCostExpression`, 0.5 for `VoltageMagnitude`,
-0.75 for `ActivePowerTimeSeriesParameter`, 0.875 for `NodalBalanceConstraint`. The system must hold at least one `PowerLoad`.
+0.75 for `ActivePowerTimeSeriesParameter`, 0.875 for `NodalBalanceConstraint`, and 0.0625
+for `FlowRateConstraint`. The `lb` dual holds the negated values of the `ub` dual.
+The system must hold at least one `PowerLoad`.
 For emulation `e` is 1. Table values: `execution = 1:executions`, `objective = 1000.0 * e`.
 
 `with_base_power = false` leaves `base_power` out of the settings. `nan_execution = e` writes every
@@ -101,6 +154,7 @@ function write_synthetic_outputs(
     models::Vector{String} = ["model"],
     with_base_power::Bool = true,
     nan_execution::Int = 0,
+    with_bounds::Bool = false,
 )
     start = FIXTURE_START
     hour = Dates.Hour(1)
@@ -111,14 +165,14 @@ function write_synthetic_outputs(
     if !is_decision
         n_exec = 1
     end
-    thermal = _fixture_labels(sys, PSY.ThermalStandard)
-    buses = _fixture_labels(sys, PSY.ACBus)
-    loads = _fixture_labels(sys, PSY.PowerLoad)
-    thermal_axis =
-        IS.ComponentAxis([IS.ComponentAxisColumn("ThermalStandard", true)], length(thermal))
-    bus_axis = IS.ComponentAxis([IS.ComponentAxisColumn("ACBus", true)], length(buses))
-    load_axis =
-        IS.ComponentAxis([IS.ComponentAxisColumn("PowerLoad", true)], length(loads))
+    datasets = _fixture_datasets(with_bounds)
+    component_types = unique(d.component_type for d in datasets)
+    labels = Dict(C => _fixture_labels(sys, C) for C in component_types)
+    component_axes = Dict(
+        C => IS.ComponentAxis(
+            [IS.ComponentAxisColumn(string(nameof(C)))], length(labels[C]),
+        ) for C in component_types
+    )
     lead = IS.OutputAxis[]
     if is_decision
         push!(lead, IS.ExecutionAxis(start, interval_steps * hour, executions))
@@ -129,28 +183,6 @@ function write_synthetic_outputs(
     if is_decision && horizon > 1
         push!(tail, IS.HorizonAxis(hour, horizon))
     end
-    key_types = [
-        (
-            OutputsFixtureKeys.ActivePowerVariable,
-            PSY.ThermalStandard,
-            thermal_axis,
-            thermal,
-        ),
-        (
-            OutputsFixtureKeys.ProductionCostExpression,
-            PSY.ThermalStandard,
-            thermal_axis,
-            thermal,
-        ),
-        (OutputsFixtureKeys.VoltageMagnitude, PSY.ACBus, bus_axis, buses),
-        (OutputsFixtureKeys.NodalBalanceConstraint, PSY.ACBus, bus_axis, buses),
-        (
-            OutputsFixtureKeys.ActivePowerTimeSeriesParameter,
-            PSY.PowerLoad,
-            load_axis,
-            loads,
-        ),
-    ]
     table = IS.OutputTable(
         "optimizer_stats", n_exec,
         [IS.OutputColumn("execution", "i64"), IS.OutputColumn("objective", "f64")],
@@ -158,18 +190,11 @@ function write_synthetic_outputs(
     doc_models = IS.OutputsModel[]
     axis_data = Dict{Tuple{String, String}, IS.AxisData}()
     for name in models
-        datasets = IS.OutputDataset[]
-        for (T, C, caxis, _) in key_types
-            push!(
-                datasets,
-                IOM._dataset_descriptor(
-                    T,
-                    string(nameof(C)),
-                    "",
-                    IS.OutputAxis[lead..., caxis, tail...],
-                ),
-            )
-        end
+        descriptors = IS.OutputDataset[
+            _fixture_descriptor(
+                d, IS.OutputAxis[lead..., component_axes[d.component_type], tail...],
+            ) for d in datasets
+        ]
         settings = Dict{String, Any}()
         if with_base_power
             settings["base_power"] = FIXTURE_BASE_POWER
@@ -180,34 +205,32 @@ function write_synthetic_outputs(
                 name = name, model_type = model_type, source_data_uuid = uuid,
                 supports_realized_values_post_calculation = false,
                 settings = settings,
-                axes = IS.OutputAxis[lead..., thermal_axis, bus_axis, load_axis, tail...],
-                datasets = datasets, tables = [table],
+                axes = IS.OutputAxis[
+                    lead...,
+                    (component_axes[C] for C in component_types)...,
+                    tail...,
+                ],
+                datasets = descriptors, tables = [table],
             ),
         )
-        axis_data[(name, IS.axis_name(thermal_axis))] =
-            _fixture_axis_data(sys, PSY.ThermalStandard, thermal)
-        axis_data[(name, IS.axis_name(bus_axis))] =
-            _fixture_axis_data(sys, PSY.ACBus, buses)
-        axis_data[(name, IS.axis_name(load_axis))] =
-            _fixture_axis_data(sys, PSY.PowerLoad, loads)
+        for C in component_types
+            axis_data[(name, IS.axis_name(component_axes[C]))] =
+                _fixture_axis_data(sys, C, labels[C])
+        end
     end
     producer = IS.ProducerInfo("PowerOperationsModels", "0.1.0", "julia $VERSION")
     doc = IS.OutputsDocument("single", producer, Dict(uuid => bundle), doc_models)
     w = IS.open_outputs_writer(dir, doc; axis_data = axis_data)
     for name in models
-        for (T, C, _, labels) in key_types
-            vname = string(nameof(T))
-            key = (vname, string(nameof(C)), "")
-            n = length(labels)
+        for d in datasets
+            value = (e, c, h) -> d.sign * _fixture_value(d.entry_type, e, c, h)
+            n = length(labels[d.component_type])
             if is_decision && horizon > 1
-                vals = [
-                    _fixture_value(vname, e, c, h) for h in 1:horizon, c in 1:n,
-                    e in 1:executions
-                ]
+                vals = [value(e, c, h) for h in 1:horizon, c in 1:n, e in 1:executions]
             elseif is_decision
-                vals = [_fixture_value(vname, e, c, 1) for c in 1:n, e in 1:executions]
+                vals = [value(e, c, 1) for c in 1:n, e in 1:executions]
             else
-                vals = [_fixture_value(vname, 1, c, t) for c in 1:n, t in 1:horizon]
+                vals = [value(1, c, t) for c in 1:n, t in 1:horizon]
             end
             if nan_execution > 0
                 is_decision || throw(
@@ -215,11 +238,11 @@ function write_synthetic_outputs(
                 )
                 for e in 1:executions
                     if e != nan_execution
-                        IS.write_execution!(w, name, key, _execution_slice(vals, e), e)
+                        IS.write_execution!(w, name, d.name, _execution_slice(vals, e), e)
                     end
                 end
             else
-                IS.write_values!(w, name, key, vals)
+                IS.write_values!(w, name, d.name, vals)
             end
         end
         IS.write_table!(

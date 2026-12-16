@@ -34,23 +34,16 @@ end
           occursin("model model", msg)
 end
 
-module RoOddKeys
-import InfrastructureSystems as IS
-import InfrastructureOptimizationModels as IOM
-struct OddVoltage <: IOM.VariableType end
-IOM.output_unit_system(::Type{OddVoltage}) = IS.SU
-IOM.quantity_kind(::Type{OddVoltage}) = "Voltage"
-end
-
 @testset "to_natural_units throws for an SU kind outside the table" begin
-    odd = IOM._dataset_descriptor(
-        RoOddKeys.OddVoltage,
-        "ACBus",
-        "",
+    odd = IS.dataset_descriptor(
+        "OddVoltage__ACBus",
+        "OddVoltage",
         IS.OutputAxis[
             IS.TimeAxis(FIXTURE_START, Dates.Millisecond(3600000), 2),
-            IS.ComponentAxis([IS.ComponentAxisColumn("ACBus", true)], 1),
-        ],
+            IS.ComponentAxis([IS.ComponentAxisColumn("ACBus")], 1),
+        ];
+        quantity_kind = "Voltage",
+        unit_system = IS.SU,
     )
     @test_throws ArgumentError PA.to_natural_units([1.0], odd, 100.0, "model")
     msg = _error_message(() -> PA.to_natural_units([1.0], odd, 100.0, "model"))
@@ -61,18 +54,20 @@ end
     out = load_outputs(write_synthetic_outputs(mktempdir(), test_ro_sys))
     df = PA.read_key_wide(out, PA.DualName("NodalBalanceConstraint__ACBus"))
     label = first(_fixture_labels(test_ro_sys, PSY.ACBus))
-    @test df[1, label] == _fixture_value("NodalBalanceConstraint", 1, 1, 1) / FIXTURE_BASE_POWER
+    @test df[1, label] ==
+          _fixture_value("NodalBalanceConstraint", 1, 1, 1) / FIXTURE_BASE_POWER
 end
 
 @testset "to_natural_units divides an SU price by the base power" begin
-    dataset = IOM._dataset_descriptor(
-        OutputsFixtureKeys.NodalBalanceConstraint,
-        "ACBus",
-        "",
+    dataset = IS.dataset_descriptor(
+        "NodalBalanceConstraint__ACBus",
+        "NodalBalanceConstraint",
         IS.OutputAxis[
             IS.TimeAxis(FIXTURE_START, Dates.Millisecond(3600000), 1),
-            IS.ComponentAxis([IS.ComponentAxisColumn("ACBus", true)], 1),
-        ],
+            IS.ComponentAxis([IS.ComponentAxisColumn("ACBus")], 1),
+        ];
+        quantity_kind = "CostPerEnergy",
+        unit_system = IS.SU,
     )
     columns = [[5989.0], [-1500.0]]
     @test PA.to_natural_units(columns, dataset, 100.0, "model") == [[59.89], [-15.0]]
@@ -165,14 +160,15 @@ end
 end
 
 @testset "to_natural_units does not change its input" begin
-    dataset = IOM._dataset_descriptor(
-        OutputsFixtureKeys.ActivePowerVariable,
-        "ThermalStandard",
-        "",
+    dataset = IS.dataset_descriptor(
+        "ActivePowerVariable__ThermalStandard",
+        "ActivePowerVariable",
         IS.OutputAxis[
             IS.TimeAxis(FIXTURE_START, Dates.Millisecond(3600000), 1),
-            IS.ComponentAxis([IS.ComponentAxisColumn("ThermalStandard", true)], 1),
-        ],
+            IS.ComponentAxis([IS.ComponentAxisColumn("ThermalStandard")], 1),
+        ];
+        quantity_kind = "ActivePower",
+        unit_system = IS.SU,
     )
     columns = [[1.0], [2.0]]
     scaled = PA.to_natural_units(columns, dataset, 100.0, "model")
@@ -205,7 +201,8 @@ end
     out = load_outputs(write_synthetic_outputs(mktempdir(), test_ro_sys))
     key = PA.VariableName("ActivePowerVariable__ThermalStandard")
     window = PA.read_key_wide(out, key; start_time = FIXTURE_START + Dates.Hour(1), len = 2)
-    @test length(PA._get_wide_frames(out)) == 1
+    @test collect(keys(PA._get_wide_frames(out))) ==
+          ["ActivePowerVariable__ThermalStandard"]
     PA.read_key_wide(out, key; start_time = FIXTURE_START, len = 1)
     @test length(PA._get_wide_frames(out)) == 1
     @test window == PA.read_key_wide(out, key)[2:3, :]
@@ -226,12 +223,17 @@ end
     @test occursin("model model", msg) && occursin("must be positive", msg)
 end
 
+module RoEntryTypes
+import InfrastructureOptimizationModels as IOM
+struct ActivePowerVariable <: IOM.VariableType end
+end
+
 @testset "the metric factories reject an entry type" begin
     @test_throws MethodError PA.make_component_metric_from_entry(
-        "x", OutputsFixtureKeys.ActivePowerVariable,
+        "x", RoEntryTypes.ActivePowerVariable,
     )
     @test_throws MethodError PA.make_system_indexed_metric(
-        "x", OutputsFixtureKeys.ActivePowerVariable,
+        "x", RoEntryTypes.ActivePowerVariable,
     )
 end
 
@@ -248,13 +250,15 @@ end
     read_thermal =
         () -> PA.read_component_output(out, PA.VariableName("StartVariable"), thermal)
     @test_throws NoOutputError read_thermal()
-    @test occursin("StartVariable__ThermalStandard", _error_message(read_thermal))
+    msg = _error_message(read_thermal)
+    @test occursin("entry type StartVariable", msg) && occursin("[ThermalStandard]", msg)
     read_slack =
         () -> PA.read_system_indexed_output(
             out, PA.VariableName("SystemBalanceSlackUp"), bus,
         )
     @test_throws NoOutputError read_slack()
-    @test occursin("SystemBalanceSlackUp__System", _error_message(read_slack))
+    msg = _error_message(read_slack)
+    @test occursin("entry type SystemBalanceSlackUp", msg) && occursin("[System]", msg)
 end
 
 @testset "new metrics read their own dataset" begin
@@ -262,20 +266,147 @@ end
     thermal = first(PSY.get_components(PSY.ThermalStandard, test_ro_sys))
     bus = first(PSY.get_components(PSY.ACBus, test_ro_sys))
     cases = [
-        (PA.Metrics.calc_system_slack_down, bus, "SystemBalanceSlackDown__System"),
+        (PA.Metrics.calc_system_slack_down, bus, "SystemBalanceSlackDown", "System"),
         (
             PA.Metrics.calc_active_power_in_forecast, thermal,
-            "ActivePowerInTimeSeriesParameter__ThermalStandard",
+            "ActivePowerInTimeSeriesParameter", "ThermalStandard",
         ),
         (
             PA.Metrics.calc_active_power_out_forecast, thermal,
-            "ActivePowerOutTimeSeriesParameter__ThermalStandard",
+            "ActivePowerOutTimeSeriesParameter", "ThermalStandard",
         ),
-        (PA.Metrics.calc_power_output, thermal, "PowerOutput__ThermalStandard"),
+        (PA.Metrics.calc_power_output, thermal, "PowerOutput", "ThermalStandard"),
     ]
-    for (metric, comp, dataset_name) in cases
+    for (metric, comp, entry_type, column_type) in cases
         run = () -> metric(make_selector(comp), out)
         @test_throws NoOutputError run()
-        @test occursin(dataset_name, _error_message(run))
+        msg = _error_message(run)
+        @test occursin("entry type $entry_type ", msg) && occursin("[$column_type]", msg)
     end
+end
+
+@testset "named keys compare by kind, name, and qualifiers" begin
+    upper = Dict("bound" => "upper")
+    @test PA.DualName("A"; qualifiers = upper) ==
+          PA.DualName("A"; qualifiers = Dict("bound" => "upper"))
+    @test hash(PA.DualName("A"; qualifiers = upper)) ==
+          hash(PA.DualName("A"; qualifiers = Dict("bound" => "upper")))
+    @test PA.DualName("A"; qualifiers = upper) != PA.DualName("A")
+    @test PA.DualName("A") != PA.VariableName("A")
+    @test PA.VariableName("A") != PA.VariableName("B")
+    @test length(Set([PA.VariableName("A"), PA.VariableName("A")])) == 1
+end
+
+@testset "read by entry type and component type" begin
+    out = load_outputs(write_synthetic_outputs(mktempdir(), test_ro_sys))
+    labels = _fixture_labels(test_ro_sys, PSY.ThermalStandard)
+    comp = PSY.get_component(PSY.ThermalStandard, test_ro_sys, labels[2])
+    df = PA.read_component_output(out, PA.VariableName("ActivePowerVariable"), comp)
+    @test names(df) == [PA.DATETIME_COL, labels[2]]
+    @test df[!, labels[2]] == [
+        _fixture_value("ActivePowerVariable", e, 2, h) * FIXTURE_BASE_POWER for
+        (e, h) in [(1, 1), (1, 2), (2, 1), (2, 2)]
+    ]
+end
+
+@testset "qualifiers select between datasets of one entry type" begin
+    out = load_outputs(
+        write_synthetic_outputs(mktempdir(), test_ro_sys; with_bounds = true),
+    )
+    labels = _fixture_labels(test_ro_sys, PSY.Line)
+    line = PSY.get_component(PSY.Line, test_ro_sys, labels[2])
+    dual = _fixture_value("FlowRateConstraint", 1, 2, 1) / FIXTURE_BASE_POWER
+    upper = PA.DualName("FlowRateConstraint"; qualifiers = Dict("bound" => "upper"))
+    lower = PA.DualName("FlowRateConstraint"; qualifiers = Dict("bound" => "lower"))
+    @test PA.read_component_output(out, upper, line)[1, labels[2]] == dual
+    @test PA.read_component_output(out, lower, line)[1, labels[2]] == -dual
+    unqualified =
+        () -> PA.read_component_output(out, PA.DualName("FlowRateConstraint"), line)
+    @test_throws NoOutputError unqualified()
+    msg = _error_message(unqualified)
+    @test occursin("FlowRateConstraint__Line__lb (qualifiers {bound = lower}", msg)
+    @test occursin("FlowRateConstraint__Line__ub (qualifiers {bound = upper}", msg)
+end
+
+@testset "a read by name checks the qualifiers a key gives" begin
+    out = load_outputs(
+        write_synthetic_outputs(mktempdir(), test_ro_sys; with_bounds = true),
+    )
+    name = "FlowRateConstraint__Line__ub"
+    label = first(_fixture_labels(test_ro_sys, PSY.Line))
+    dual = _fixture_value("FlowRateConstraint", 1, 1, 1) / FIXTURE_BASE_POWER
+    lower = PA.DualName(name; qualifiers = Dict("bound" => "lower"))
+    @test_throws ArgumentError PA.read_key_wide(out, lower)
+    msg = _error_message(() -> PA.read_key_wide(out, lower))
+    @test occursin("dataset $name", msg)
+    @test occursin("{bound = lower}", msg) && occursin("{bound = upper}", msg)
+    @test_throws ArgumentError PA.read_realized_key_wide(out, lower)
+    upper = PA.DualName(name; qualifiers = Dict("bound" => "upper"))
+    @test PA.read_key_wide(out, upper)[1, label] == dual
+    @test PA.read_realized_key_wide(out, upper)[1, label] == dual
+    @test PA.read_key_wide(out, PA.DualName(name))[1, label] == dual
+end
+
+@testset "a read that matches several datasets names them" begin
+    out = load_outputs(write_synthetic_outputs(mktempdir(), test_ro_sys))
+    model = PA.get_model(out)
+    dataset = IS.get_dataset(model, "ActivePowerVariable__ThermalStandard")
+    dataset_axes = IS.get_dataset_axes(model, dataset)
+    subset_axis = IS.ComponentAxis([IS.ComponentAxisColumn("ThermalStandard")], 1, "extra")
+    push!(IS.get_axes(model), subset_axis)
+    push!(
+        IS.get_datasets(model),
+        IS.dataset_descriptor(
+            "ActivePowerVariable__ThermalStandard__extra",
+            "ActivePowerVariable",
+            IS.OutputAxis[dataset_axes[1], subset_axis, dataset_axes[3]];
+            quantity_kind = "ActivePower",
+            unit_system = IS.SU,
+            annotations = Dict("container" => "variables"),
+        ),
+    )
+    comp = first(PSY.get_components(PSY.ThermalStandard, test_ro_sys))
+    read_active_power =
+        () -> PA.read_component_output(out, PA.VariableName("ActivePowerVariable"), comp)
+    @test_throws ArgumentError read_active_power()
+    msg = _error_message(read_active_power)
+    @test occursin("2 datasets of entry type ActivePowerVariable", msg)
+    @test occursin("ActivePowerVariable__ThermalStandard (", msg)
+    @test occursin("ActivePowerVariable__ThermalStandard__extra (", msg)
+end
+
+@testset "the key kind must match the container annotation" begin
+    out = load_outputs(write_synthetic_outputs(mktempdir(), test_ro_sys))
+    by_name = () -> PA.read_key_wide(out, PA.VariableName("NodalBalanceConstraint__ACBus"))
+    @test_throws ArgumentError by_name()
+    msg = _error_message(by_name)
+    @test occursin("dataset NodalBalanceConstraint__ACBus", msg)
+    @test occursin("container duals", msg) && occursin("container variables", msg)
+    label = first(_fixture_labels(test_ro_sys, PSY.ACBus))
+    bus = PSY.get_component(PSY.ACBus, test_ro_sys, label)
+    @test_throws ArgumentError PA.read_component_output(
+        out, PA.VariableName("NodalBalanceConstraint"), bus,
+    )
+    df = PA.read_component_output(out, PA.DualName("NodalBalanceConstraint"), bus)
+    @test df[1, label] ==
+          _fixture_value("NodalBalanceConstraint", 1, 1, 1) / FIXTURE_BASE_POWER
+end
+
+@testset "a dataset without a container annotation reads with any key kind" begin
+    out = load_outputs(write_synthetic_outputs(mktempdir(), test_ro_sys))
+    model = PA.get_model(out)
+    datasets = IS.get_datasets(model)
+    i = findfirst(d -> IS.get_name(d) == "NodalBalanceConstraint__ACBus", datasets)
+    annotated = datasets[i]
+    datasets[i] = IS.dataset_descriptor(
+        IS.get_name(annotated),
+        IS.get_entry_type(annotated),
+        IS.get_dataset_axes(model, annotated);
+        quantity_kind = IS.get_quantity_kind(annotated),
+        unit_system = IS.get_unit_system(annotated),
+    )
+    df = PA.read_key_wide(out, PA.VariableName("NodalBalanceConstraint__ACBus"))
+    label = first(_fixture_labels(test_ro_sys, PSY.ACBus))
+    @test df[1, label] ==
+          _fixture_value("NodalBalanceConstraint", 1, 1, 1) / FIXTURE_BASE_POWER
 end
