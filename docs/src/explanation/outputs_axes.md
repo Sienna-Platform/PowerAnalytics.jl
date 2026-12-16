@@ -226,8 +226,8 @@ The duals of the two `FlowRateConstraint` entries on `Line` have the same rows:
 ```
 
 A reader needs the qualifier to read the values correctly, since an upper-bound dual is not a lower-bound dual.
-A reader that ignores `annotations` still reads every value correctly.
-That is why `qualifiers` is a generic field and `annotations` is not.
+A reader cannot ignore qualifiers.
+`annotations` hold facts that only the readers of one convention need, and a reader can ignore them.
 
 The power convention allows these qualifier keys:
 
@@ -275,8 +275,8 @@ An eliminated bus has no row, and it is not an aggregate member.
     An aggregate row would not say which member is the retained bus, so a reader could not join it to the network factors.
   - The cost: a lookup of an eliminated bus finds no row, and the retained bus's balance includes the injections of its eliminated buses.
 
-The file does not yet record which buses a retained bus covers for bus-level formulations.
-Under PTDF, the network-factors attachment records the bus reduction map.
+Bus-level formulations write no network-factors attachment, so for them the file does not record which buses a retained bus covers.
+Under PTDF, the network-factors attachment uses the PowerNetworkMatrices factor-file layout, which holds the bus reduction map.
 
 ## Where the schema says this
 
