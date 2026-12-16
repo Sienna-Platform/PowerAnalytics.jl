@@ -155,7 +155,7 @@ function read_component_output(
     start_time::Union{Nothing, DateTime} = nothing,
     len::Union{Int, Nothing} = nothing,
 )
-    df = _entry_frame(outputs, entry, typeof(comp), start_time, len)
+    df = _entry_frame(outputs, entry, comp, start_time, len)
     return _select_component_column(df, comp, entry)
 end
 
@@ -186,6 +186,17 @@ function _entry_frame(
     len,
 ) where {T}
     d = _select_dataset(o, entry, [string(nameof(T))])
+    return _wide_frame(o, d, start_time, len)
+end
+
+function _entry_frame(
+    o::LoadedOutputs,
+    entry::AbstractNamedKey,
+    comp::Component,
+    start_time,
+    len,
+)
+    d = _select_dataset(o, entry, [string(nameof(typeof(comp)))], comp)
     return _wide_frame(o, d, start_time, len)
 end
 
@@ -255,6 +266,74 @@ function _datasets_text(model::IS.OutputsModel, datasets::Vector{IS.OutputDatase
     return join((_dataset_text(model, d) for d in datasets), "; ")
 end
 
+# The datasets of `model` with the entry type of `key`, and those of them whose qualifiers
+# equal those of `key` and whose one component axis has the columns `column_types`.
+function _matching_datasets(
+    model::IS.OutputsModel,
+    key::AbstractNamedKey,
+    column_types::Vector{String},
+)
+    entry_type = get_name(key)
+    candidates = filter(d -> IS.get_entry_type(d) == entry_type, IS.get_datasets(model))
+    matches = filter(
+        d ->
+            IS.get_qualifiers(d) == get_qualifiers(key) &&
+                IS.component_column_types(model, d) == [column_types],
+        candidates,
+    )
+    return candidates, matches
+end
+
+function _wanted_text(key::AbstractNamedKey, column_types::Vector{String})
+    return "qualifiers $(_qualifier_text(get_qualifiers(key))) and component columns " *
+           _column_types_text([column_types])
+end
+
+function _candidates_text(
+    model::IS.OutputsModel,
+    entry_type::String,
+    candidates::Vector{IS.OutputDataset},
+)
+    if isempty(candidates)
+        return "The model has no dataset of entry type $entry_type."
+    end
+    return "The datasets of entry type $entry_type: $(_datasets_text(model, candidates))."
+end
+
+# The one dataset of `matches`, after the container check.
+function _only_dataset(
+    o::LoadedOutputs,
+    model::IS.OutputsModel,
+    key::AbstractNamedKey,
+    column_types::Vector{String},
+    candidates::Vector{IS.OutputDataset},
+    matches::Vector{IS.OutputDataset},
+)
+    entry_type = get_name(key)
+    if isempty(matches)
+        throw(
+            NoOutputError(
+                "model $(get_model_name(o)): no dataset of entry type $entry_type has " *
+                "$(_wanted_text(key, column_types)). " *
+                _candidates_text(model, entry_type, candidates),
+            ),
+        )
+    end
+    if length(matches) > 1
+        throw(
+            ArgumentError(
+                "model $(get_model_name(o)): $(length(matches)) datasets of entry type " *
+                "$entry_type have $(_wanted_text(key, column_types)): " *
+                "$(_datasets_text(model, matches)). " *
+                "Read one by its name with `read_key_wide`.",
+            ),
+        )
+    end
+    d = only(matches)
+    _check_container(o, d, key)
+    return d
+end
+
 """
 Return the dataset of `o` whose entry type is the name of `key`, whose qualifiers equal those
 of `key`, and whose one component axis has the columns `column_types`. Throw `NoOutputError`
@@ -267,42 +346,65 @@ function _select_dataset(
     column_types::Vector{String},
 )
     model = get_model(o)
-    entry_type = get_name(key)
-    candidates = filter(d -> IS.get_entry_type(d) == entry_type, IS.get_datasets(model))
-    matches = filter(
-        d ->
-            IS.get_qualifiers(d) == get_qualifiers(key) &&
-                IS.component_column_types(model, d) == [column_types],
-        candidates,
-    )
-    wanted =
-        "qualifiers $(_qualifier_text(get_qualifiers(key))) and component columns " *
-        _column_types_text([column_types])
-    if isempty(matches)
-        found = if isempty(candidates)
-            "The model has no dataset of entry type $entry_type."
-        else
-            "The datasets of entry type $entry_type: $(_datasets_text(model, candidates))."
-        end
-        throw(
-            NoOutputError(
-                "model $(get_model_name(o)): no dataset of entry type $entry_type has " *
-                "$wanted. $found",
-            ),
-        )
-    end
+    candidates, matches = _matching_datasets(model, key, column_types)
+    return _only_dataset(o, model, key, column_types, candidates, matches)
+end
+
+"""
+Return the dataset of `o` that holds `comp`, selected as by
+`_select_dataset(o, key, column_types)`. When several datasets match, keep those whose
+component axis holds the id of `comp`: datasets of one entry type can split the components
+of one type over subset axes, whose rows the writer keeps disjoint. Throw `NoOutputError`
+when none of them holds `comp`.
+"""
+function _select_dataset(
+    o::LoadedOutputs,
+    key::AbstractNamedKey,
+    column_types::Vector{String},
+    comp::Component,
+)
+    model = get_model(o)
+    candidates, matches = _matching_datasets(model, key, column_types)
     if length(matches) > 1
-        throw(
-            ArgumentError(
-                "model $(get_model_name(o)): $(length(matches)) datasets of entry type " *
-                "$entry_type have $wanted: $(_datasets_text(model, matches)). " *
-                "Read one by its name with `read_key_wide`.",
-            ),
-        )
+        id = IS.get_id(comp)
+        matches = filter(d -> id in _axis_ids(o, _component_axis_name(model, d)), matches)
+        if isempty(matches)
+            entry_type = get_name(key)
+            throw(
+                NoOutputError(
+                    "model $(get_model_name(o)): no dataset of entry type $entry_type " *
+                    "with $(_wanted_text(key, column_types)) holds " *
+                    "$(nameof(typeof(comp))) $(get_name(comp)) (id $id). " *
+                    _candidates_text(model, entry_type, candidates),
+                ),
+            )
+        end
     end
-    d = only(matches)
-    _check_container(o, d, key)
-    return d
+    return _only_dataset(o, model, key, column_types, candidates, matches)
+end
+
+# The name of the one component axis of `d`.
+function _component_axis_name(model::IS.OutputsModel, d::IS.OutputDataset)
+    names = String[]
+    for axis in IS.get_dataset_axes(model, d)
+        _push_component_axis_name!(names, axis)
+    end
+    return only(names)
+end
+
+_push_component_axis_name!(::Vector{String}, ::IS.OutputAxis) = nothing
+
+function _push_component_axis_name!(names::Vector{String}, axis::IS.ComponentAxis)
+    push!(names, IS.axis_name(axis))
+    return
+end
+
+# The ids of the entities of the component axis `name`, read once per `o`.
+function _axis_ids(o::LoadedOutputs, name::String)
+    return get!(_get_axis_ids(o), name) do
+        data = IS.read_axis_data(get_reader(o), get_model_name(o), name)
+        return Set{Int64}(IS.get_ids(data))
+    end
 end
 
 function _labels(o::LoadedOutputs, d, axis::IS.ComponentAxis)

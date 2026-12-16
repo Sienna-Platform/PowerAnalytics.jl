@@ -7,6 +7,7 @@ const FIXTURE_DATASET_OFFSETS = Dict(
     "ActivePowerTimeSeriesParameter" => 0.75,
     "NodalBalanceConstraint" => 0.875,
     "FlowRateConstraint" => 0.0625,
+    "PowerAboveMinimumVariable" => 0.125,
 )
 
 # Container, quantity kind, unit system, and natural units of each fixture entry type.
@@ -17,6 +18,7 @@ const FIXTURE_ENTRY_UNITS = Dict(
     "NodalBalanceConstraint" => ("duals", "CostPerEnergy", IS.SU, ""),
     "ActivePowerTimeSeriesParameter" => ("parameters", "ActivePower", IS.SU, ""),
     "FlowRateConstraint" => ("duals", "CostPerEnergy", IS.SU, ""),
+    "PowerAboveMinimumVariable" => ("variables", "ActivePower", IS.SU, ""),
 )
 
 function _error_message(f)
@@ -45,24 +47,46 @@ function _fixture_axis_data(
     return IS.AxisData(reshape(ids, 1, :), reshape(labels, 1, :))
 end
 
+# The sorted labels of a fixture axis. Subset `north` holds the first `(n - 1) ÷ 2` labels
+# and `south` the labels after them but the last, so the last label is in neither subset.
+function _fixture_subset_labels(labels::Vector{String}, subset::String)
+    k = div(length(labels) - 1, 2)
+    if isempty(subset)
+        return labels
+    elseif subset == "north"
+        return labels[1:k]
+    elseif subset == "south"
+        return labels[(k + 1):(end - 1)]
+    end
+    throw(ArgumentError("the fixture has no subset $subset"))
+end
+
+function _fixture_subset_suffix(subset::String)
+    if isempty(subset)
+        return ""
+    end
+    return "__" * subset
+end
+
 # One dataset of the fixture. Its cells are `sign` times the fixture values of `entry_type`.
 function _fixture_dataset(
     entry_type::String,
     ::Type{C};
+    subset::String = "",
     suffix::String = "",
     qualifiers::Dict{String, String} = Dict{String, String}(),
     sign::Float64 = 1.0,
 ) where {C <: PSY.Component}
     return (
-        name = string(entry_type, "__", nameof(C), suffix),
+        name = string(entry_type, "__", nameof(C), _fixture_subset_suffix(subset), suffix),
         entry_type = entry_type,
-        component_type = C,
+        axis_key = (C, subset),
         qualifiers = qualifiers,
         sign = sign,
     )
 end
 
-function _fixture_datasets(with_bounds::Bool)
+function _fixture_datasets(with_bounds::Bool, with_subsets::Bool)
     datasets = [
         _fixture_dataset("ActivePowerVariable", PSY.ThermalStandard),
         _fixture_dataset("ProductionCostExpression", PSY.ThermalStandard),
@@ -80,6 +104,18 @@ function _fixture_datasets(with_bounds::Bool)
             _fixture_dataset(
                 "FlowRateConstraint", PSY.Line;
                 suffix = "__ub", qualifiers = Dict("bound" => "upper"),
+            ),
+        )
+    end
+    if with_subsets
+        push!(
+            datasets,
+            _fixture_dataset(
+                "PowerAboveMinimumVariable", PSY.ThermalStandard; subset = "north",
+            ),
+            _fixture_dataset(
+                "PowerAboveMinimumVariable", PSY.ThermalStandard;
+                subset = "south", sign = -1.0,
             ),
         )
     end
@@ -103,7 +139,7 @@ end
 """
     write_synthetic_outputs(dir, sys; model_type = "decision", executions = 2, horizon = 4,
         interval_steps = 2, status = :success, models = ["model"], with_base_power = true,
-        nan_execution = 0, with_bounds = false) -> dir
+        nan_execution = 0, with_bounds = false, with_subsets = false) -> dir
 
 Write a small outputs artifact for `sys` into `dir`, and the bundle of `sys` beside it.
 Every model holds these datasets, each named `<entry type>__<component type>` and annotated
@@ -122,6 +158,10 @@ The settings hold `base_power = FIXTURE_BASE_POWER`. Component labels are sorted
 `with_bounds = true` adds the `FlowRateConstraint` duals `FlowRateConstraint__Line__lb`
 (qualifiers `bound = lower`) and `FlowRateConstraint__Line__ub` (`bound = upper`) on `Line`,
 both SU `CostPerEnergy`.
+`with_subsets = true` adds `PowerAboveMinimumVariable__ThermalStandard__north` and
+`PowerAboveMinimumVariable__ThermalStandard__south` (SU `ActivePower`, no qualifiers) on the
+`ThermalStandard` subset axes `north` and `south` that `_fixture_subset_labels` gives; the
+last `ThermalStandard` label is in neither.
 
 `model_type = "decision"`: axes `[execution, component, horizon]`, or `[execution,
 component]` when `horizon == 1`. Execution `e` starts at `2024-01-01 + (e - 1) *
@@ -131,8 +171,10 @@ time steps of one hour, and `executions` is ignored.
 Cell values: `10000e + 100c + h + offset`. `e` is the execution (1-based), `c` the position
 of the label, `h` the horizon or time step (1-based). The offset is 0.0 for
 `ActivePowerVariable`, 0.25 for `ProductionCostExpression`, 0.5 for `VoltageMagnitude`,
-0.75 for `ActivePowerTimeSeriesParameter`, 0.875 for `NodalBalanceConstraint`, and 0.0625
-for `FlowRateConstraint`. The `lb` dual holds the negated values of the `ub` dual.
+0.75 for `ActivePowerTimeSeriesParameter`, 0.875 for `NodalBalanceConstraint`, 0.0625
+for `FlowRateConstraint`, and 0.125 for `PowerAboveMinimumVariable`. The `lb` dual holds the
+negated values of the `ub` dual, and the `south` dataset the negated values of the `north`
+one; `c` counts within the subset.
 The system must hold at least one `PowerLoad`.
 For emulation `e` is 1. Table values: `execution = 1:executions`, `objective = 1000.0 * e`.
 
@@ -155,6 +197,7 @@ function write_synthetic_outputs(
     with_base_power::Bool = true,
     nan_execution::Int = 0,
     with_bounds::Bool = false,
+    with_subsets::Bool = false,
 )
     start = FIXTURE_START
     hour = Dates.Hour(1)
@@ -165,13 +208,17 @@ function write_synthetic_outputs(
     if !is_decision
         n_exec = 1
     end
-    datasets = _fixture_datasets(with_bounds)
-    component_types = unique(d.component_type for d in datasets)
-    labels = Dict(C => _fixture_labels(sys, C) for C in component_types)
+    datasets = _fixture_datasets(with_bounds, with_subsets)
+    axis_keys = unique(d.axis_key for d in datasets)
+    labels = Dict(
+        (C, subset) => _fixture_subset_labels(_fixture_labels(sys, C), subset) for
+        (C, subset) in axis_keys
+    )
     component_axes = Dict(
-        C => IS.ComponentAxis(
-            [IS.ComponentAxisColumn(string(nameof(C)))], length(labels[C]),
-        ) for C in component_types
+        (C, subset) => IS.ComponentAxis(
+            [IS.ComponentAxisColumn(string(nameof(C)))],
+            length(labels[(C, subset)]), subset,
+        ) for (C, subset) in axis_keys
     )
     lead = IS.OutputAxis[]
     if is_decision
@@ -192,7 +239,7 @@ function write_synthetic_outputs(
     for name in models
         descriptors = IS.OutputDataset[
             _fixture_descriptor(
-                d, IS.OutputAxis[lead..., component_axes[d.component_type], tail...],
+                d, IS.OutputAxis[lead..., component_axes[d.axis_key], tail...],
             ) for d in datasets
         ]
         settings = Dict{String, Any}()
@@ -207,15 +254,15 @@ function write_synthetic_outputs(
                 settings = settings,
                 axes = IS.OutputAxis[
                     lead...,
-                    (component_axes[C] for C in component_types)...,
+                    (component_axes[k] for k in axis_keys)...,
                     tail...,
                 ],
                 datasets = descriptors, tables = [table],
             ),
         )
-        for C in component_types
-            axis_data[(name, IS.axis_name(component_axes[C]))] =
-                _fixture_axis_data(sys, C, labels[C])
+        for (C, subset) in axis_keys
+            axis_data[(name, IS.axis_name(component_axes[(C, subset)]))] =
+                _fixture_axis_data(sys, C, labels[(C, subset)])
         end
     end
     producer = IS.ProducerInfo("PowerOperationsModels", "0.1.0", "julia $VERSION")
@@ -224,7 +271,7 @@ function write_synthetic_outputs(
     for name in models
         for d in datasets
             value = (e, c, h) -> d.sign * _fixture_value(d.entry_type, e, c, h)
-            n = length(labels[d.component_type])
+            n = length(labels[d.axis_key])
             if is_decision && horizon > 1
                 vals = [value(e, c, h) for h in 1:horizon, c in 1:n, e in 1:executions]
             elseif is_decision

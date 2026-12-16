@@ -347,32 +347,60 @@ end
     @test PA.read_key_wide(out, PA.DualName(name))[1, label] == dual
 end
 
-@testset "a read that matches several datasets names them" begin
-    out = load_outputs(write_synthetic_outputs(mktempdir(), test_ro_sys))
-    model = PA.get_model(out)
-    dataset = IS.get_dataset(model, "ActivePowerVariable__ThermalStandard")
-    dataset_axes = IS.get_dataset_axes(model, dataset)
-    subset_axis = IS.ComponentAxis([IS.ComponentAxisColumn("ThermalStandard")], 1, "extra")
-    push!(IS.get_axes(model), subset_axis)
-    push!(
-        IS.get_datasets(model),
-        IS.dataset_descriptor(
-            "ActivePowerVariable__ThermalStandard__extra",
-            "ActivePowerVariable",
-            IS.OutputAxis[dataset_axes[1], subset_axis, dataset_axes[3]];
-            quantity_kind = "ActivePower",
-            unit_system = IS.SU,
-            annotations = Dict("container" => "variables"),
-        ),
+@testset "a component read selects the subset dataset that holds the component" begin
+    out = load_outputs(
+        write_synthetic_outputs(mktempdir(), test_ro_sys; with_subsets = true),
     )
-    comp = first(PSY.get_components(PSY.ThermalStandard, test_ro_sys))
-    read_active_power =
-        () -> PA.read_component_output(out, PA.VariableName("ActivePowerVariable"), comp)
-    @test_throws ArgumentError read_active_power()
-    msg = _error_message(read_active_power)
-    @test occursin("2 datasets of entry type ActivePowerVariable", msg)
-    @test occursin("ActivePowerVariable__ThermalStandard (", msg)
-    @test occursin("ActivePowerVariable__ThermalStandard__extra (", msg)
+    key = PA.VariableName("PowerAboveMinimumVariable")
+    labels = _fixture_labels(test_ro_sys, PSY.ThermalStandard)
+    cells = [(1, 1), (1, 2), (2, 1), (2, 2)]
+    expected(sign, c) = [
+        sign * _fixture_value("PowerAboveMinimumVariable", e, c, h) * FIXTURE_BASE_POWER
+        for (e, h) in cells
+    ]
+    for (subset, sign) in (("north", 1.0), ("south", -1.0))
+        for (c, label) in enumerate(_fixture_subset_labels(labels, subset))
+            comp = PSY.get_component(PSY.ThermalStandard, test_ro_sys, label)
+            @test PA.read_component_output(out, key, comp)[!, label] == expected(sign, c)
+        end
+    end
+    @test sort!(collect(keys(PA._get_axis_ids(out)))) ==
+          ["ThermalStandard__north", "ThermalStandard__south"]
+    south = PSY.get_component(
+        PSY.ThermalStandard, test_ro_sys, first(_fixture_subset_labels(labels, "south")),
+    )
+    metric = PA.make_component_metric_from_entry("PowerAboveMinimum", key)
+    @test get_data_vec(metric(make_selector(south), out)) == expected(-1.0, 1)
+end
+
+@testset "a component read throws when no subset dataset holds the component" begin
+    out = load_outputs(
+        write_synthetic_outputs(mktempdir(), test_ro_sys; with_subsets = true),
+    )
+    label = last(_fixture_labels(test_ro_sys, PSY.ThermalStandard))
+    comp = PSY.get_component(PSY.ThermalStandard, test_ro_sys, label)
+    read_uncovered =
+        () -> PA.read_component_output(
+            out, PA.VariableName("PowerAboveMinimumVariable"), comp,
+        )
+    @test_throws NoOutputError read_uncovered()
+    msg = _error_message(read_uncovered)
+    @test occursin("holds ThermalStandard $label (id $(IS.get_id(comp)))", msg)
+    @test occursin("PowerAboveMinimumVariable__ThermalStandard__north (", msg)
+    @test occursin("PowerAboveMinimumVariable__ThermalStandard__south (", msg)
+end
+
+@testset "a read without a component throws when several datasets match" begin
+    out = load_outputs(
+        write_synthetic_outputs(mktempdir(), test_ro_sys; with_subsets = true),
+    )
+    key = PA.VariableName("PowerAboveMinimumVariable")
+    select = () -> PA._select_dataset(out, key, ["ThermalStandard"])
+    @test_throws ArgumentError select()
+    msg = _error_message(select)
+    @test occursin("2 datasets of entry type PowerAboveMinimumVariable", msg)
+    @test occursin("PowerAboveMinimumVariable__ThermalStandard__north (", msg)
+    @test occursin("PowerAboveMinimumVariable__ThermalStandard__south (", msg)
 end
 
 @testset "the key kind must match the container annotation" begin
