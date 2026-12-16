@@ -436,6 +436,16 @@ end
     end
 end
 
+@testset "an axis error names the field in the schema its kind selects" begin
+    _, kind, mutate! = only(r for r in REJECTED if r[1] == "component column with has_ids")
+    doc = load_fixture(kind)
+    mutate!(doc)
+    @test_throws r"/models/0/axes/\d+/columns/0/has_ids: schema" decode(DOCUMENT, doc)
+    doc = load_fixture("single")
+    find_axis(find_model(doc, "model"), "horizon")["kind"] = "window"
+    @test_throws r"/models/0/axes/\d+/kind: enum" decode(DOCUMENT, doc)
+end
+
 @testset "dataset with qualifiers and annotations" begin
     raw = load_fixture("single")
     dataset = find_model(raw, "model")["datasets"][1]
