@@ -17,8 +17,8 @@ entry-type name, e.g. `VariableName("ActivePowerVariable")`. A read for a compon
 the dataset of that entry type whose component columns are the component's type and whose
 qualifiers equal `qualifiers`, e.g. `Dict("bound" => "upper")`. [`read_key_wide`](@ref)
 takes the dataset name instead, e.g. `VariableName("ActivePowerVariable__ThermalStandard")`.
-A read throws `ArgumentError` when the dataset's `container` annotation is not
-`"variables"`.
+`qualifiers` is a keyword argument that defaults to none. A read throws `ArgumentError` when
+the dataset's `container` annotation is not `"variables"`.
 
 See also: [`AuxVariableName`](@ref)
 """
@@ -36,8 +36,9 @@ end
 
 """
 An output auxiliary variable named by its entry-type name rather than by the type itself.
-A read throws `ArgumentError` when the dataset's `container` annotation is not
-`"aux_variables"`.
+Pass `qualifiers`, e.g. `Dict("power" => "reactive")`, to select the dataset whose
+qualifiers equal them. A read throws `ArgumentError` when the dataset's `container`
+annotation is not `"aux_variables"`.
 
 See also: [`VariableName`](@ref)
 """
@@ -55,8 +56,9 @@ end
 
 """
 An output parameter named by its entry-type name rather than by the type itself.
-A read throws `ArgumentError` when the dataset's `container` annotation is not
-`"parameters"`.
+Pass `qualifiers`, e.g. `Dict("power" => "reactive")`, to select the dataset whose
+qualifiers equal them. A read throws `ArgumentError` when the dataset's `container`
+annotation is not `"parameters"`.
 
 See also: [`VariableName`](@ref)
 """
@@ -74,8 +76,9 @@ end
 
 """
 An output expression named by its entry-type name rather than by the type itself.
-A read throws `ArgumentError` when the dataset's `container` annotation is not
-`"expressions"`.
+Pass `qualifiers`, e.g. `Dict("power" => "reactive")`, to select the dataset whose
+qualifiers equal them. A read throws `ArgumentError` when the dataset's `container`
+annotation is not `"expressions"`.
 
 See also: [`VariableName`](@ref)
 """
@@ -95,8 +98,10 @@ end
 The dual of an output constraint, named by its entry-type name rather than by the type itself.
 
 The dual is read in natural units: a dual of a power constraint is in USD/MWh. A dual keeps
-the sign the solver gave it. A read throws `ArgumentError` when the dataset's `container`
-annotation is not `"duals"`.
+the sign the solver gave it. A dual of a bounded constraint has one dataset per bound, so
+pass `qualifiers`, e.g. `DualName("RangeConstraint"; qualifiers = Dict("bound" => "upper"))`,
+to select one. A read throws `ArgumentError` when the dataset's `container` annotation is
+not `"duals"`.
 
 See also: [`VariableName`](@ref)
 """
@@ -354,8 +359,10 @@ end
 Return the dataset of `o` that holds `comp`, selected as by
 `_select_dataset(o, key, column_types)`. When several datasets match, keep those whose
 component axis holds the id of `comp`: datasets of one entry type can split the components
-of one type over subset axes, whose rows the writer keeps disjoint. Throw `NoOutputError`
-when none of them holds `comp`.
+of one type over subset axes. Datasets that share an axis signature hold disjoint rows;
+matching ignores label, aggregate, and time axes, so two matches can both hold `comp`, and
+then the read throws `ArgumentError` listing the datasets. Throw `NoOutputError` when none of
+them holds `comp`.
 """
 function _select_dataset(
     o::LoadedOutputs,
@@ -420,7 +427,7 @@ function _labels(o::LoadedOutputs, axis::IS.AggregateAxis)
     return IS.get_labels(data)
 end
 
-_labels(::LoadedOutputs, axis::IS.LabelAxis) = axis.labels
+_labels(::LoadedOutputs, axis::IS.LabelAxis) = IS.get_labels(axis)
 
 # The names of the columns of the product of the rows of the non-time axes. `rows` is in the
 # order of the array that IS returns, so the first axis varies fastest. A name joins its row
@@ -515,17 +522,25 @@ _is_time_axis(::IS.TimeAxis) = true
 _is_time_axis(::IS.ExecutionAxis) = true
 _is_time_axis(::IS.HorizonAxis) = true
 
+# `arr` with its dimensions in the order `perm`; `arr` itself, uncopied, when `perm` keeps the order.
+function _permute(arr::AbstractArray, perm::Vector{Int})
+    if issorted(perm)
+        return arr
+    end
+    return permutedims(arr, perm)
+end
+
 # `arr` with its dimensions in the order `perm`, as an array over the first dimension, the
 # product of the middle dimensions (the first of them varies fastest), and the last.
 function _merge_middle(arr::AbstractArray, perm::Vector{Int})
-    permuted = permutedims(arr, perm)
+    permuted = _permute(arr, perm)
     return reshape(permuted, size(permuted, 1), :, size(permuted, ndims(permuted)))
 end
 
 # `arr` with its dimensions in the order `perm`, as an array over the product of the leading
 # dimensions (the first of them varies fastest) and the last.
 function _merge_leading(arr::AbstractArray, perm::Vector{Int})
-    permuted = permutedims(arr, perm)
+    permuted = _permute(arr, perm)
     return reshape(permuted, :, size(permuted, ndims(permuted)))
 end
 
