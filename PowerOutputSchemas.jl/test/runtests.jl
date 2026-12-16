@@ -40,6 +40,18 @@ const REJECTED = [
         doc -> first_model(doc)["settings"]["network_resolution"] = true),
     ("attachment format outside the power list",
         doc -> add_attachment!(doc, "gas_network_data")),
+    ("decision dataset without annotations",
+        doc -> delete!(first_model(doc)["datasets"][1], "annotations")),
+    ("container outside ContainerKind",
+        doc -> first_model(doc)["datasets"][1]["annotations"]["container"] = "store"),
+    ("decision dataset with annotations but no container",
+        doc -> first_model(doc)["datasets"][1]["annotations"] = JSON.Object("kind" => "x")),
+    ("annotation key outside the vocabulary",
+        doc -> first_model(doc)["datasets"][1]["annotations"]["owner"] = "x"),
+    ("qualifier key outside the vocabulary",
+        doc -> first_model(doc)["datasets"][1]["qualifiers"] = JSON.Object("direction" => "up")),
+    ("qualifier value outside its list",
+        doc -> first_model(doc)["datasets"][1]["qualifiers"] = JSON.Object("bound" => "lb")),
 ]
 
 @testset "the valid fixtures follow the power convention" begin
@@ -84,11 +96,40 @@ end
     )
 end
 
-@testset "quantities registry ships with the package" begin
-    registry = PowerOutputSchemas.quantities()
-    entry = registry["entries"]["PowerFlowActivePowerInjection"]
-    @test entry["component_type"] == "ACBus"
-    @test entry["unit_system"] == "SYSTEM_BASE"
-    source = joinpath(dirname(dirname(@__DIR__)), "schemas", "outputs", "power", "quantities.json")
-    @test registry == JSON.parsefile(source; dicttype = Dict{String, Any})
+@testset "a power_flow dataset needs no annotations" begin
+    doc = load_fixture("power_flow")
+    @test !haskey(first_model(doc)["datasets"][1], "annotations")
+    @test isnothing(PowerOutputSchemas.check_power_convention(doc))
+end
+
+const QUALIFIER_VALUES = (
+    "bound" => ("lower", "upper"),
+    "flow_direction" => ("from_to", "to_from"),
+    "reserve_direction" => ("up", "down"),
+    "reserve_scale" => ("unscaled", "deployed"),
+    "reserve_side" => ("discharge", "charge"),
+    "power" => ("active", "reactive"),
+)
+
+@testset "qualifier $key = $value follows the power convention" for (key, values) in
+                                                                   QUALIFIER_VALUES,
+    value in values
+
+    doc = load_fixture("single")
+    first_model(doc)["datasets"][1]["qualifiers"] = JSON.Object(key => value)
+    @test isnothing(PowerOutputSchemas.check_power_convention(doc))
+end
+
+@testset "container $kind follows the power convention" for kind in
+                                                            ("variables", "aux_variables",
+    "parameters", "expressions", "duals")
+
+    doc = load_fixture("single")
+    first_model(doc)["datasets"][1]["annotations"]["container"] = kind
+    @test isnothing(PowerOutputSchemas.check_power_convention(doc))
+end
+
+@testset "the quantity registry is gone" begin
+    @test !isdefined(PowerOutputSchemas, :quantities)
+    @test !isdefined(PowerOutputSchemas, :QUANTITIES_PATH)
 end

@@ -23,9 +23,6 @@
       "ComponentAxis": {
         "$ref": "Axis.json#/$defs/ComponentAxis"
       },
-      "ContainerKind": {
-        "$ref": "common.json#/$defs/ContainerKind"
-      },
       "Dataset": {
         "$ref": "Dataset.json"
       },

@@ -76,29 +76,28 @@ function _schema_resource(name::String)
 end
 
 const _SCHEMA_RESOURCE_DATA = Any[
-    (id = "https://openapi.invalid/schema/external-03b4b0c1c4cb478927d8.json", retrieval = "https://openapi.invalid/schema/external-03b4b0c1c4cb478927d8.json", media_type = "application/schema+json", json = _schema_resource("common.json")),
     (id = "https://openapi.invalid/schema/external-10bc2d90b4937a24ed6a.json", retrieval = "https://openapi.invalid/schema/external-10bc2d90b4937a24ed6a.json", media_type = "application/schema+json", json = _schema_resource("OutputsDocument.json")),
     (id = "https://openapi.invalid/schema/external-452deb9a66f9c658220c.json", retrieval = "https://openapi.invalid/schema/external-452deb9a66f9c658220c.json", media_type = "application/schema+json", json = _schema_resource("Attachment.json")),
     (id = "https://openapi.invalid/schema/external-5cf8c57a6c6f703b2210.json", retrieval = "https://openapi.invalid/schema/external-5cf8c57a6c6f703b2210.json", media_type = "application/schema+json", json = _schema_resource("Dataset.json")),
     (id = "https://openapi.invalid/schema/external-c18992874a7ac06fab1a.json", retrieval = "https://openapi.invalid/schema/external-c18992874a7ac06fab1a.json", media_type = "application/schema+json", json = _schema_resource("Model.json")),
     (id = "https://openapi.invalid/schema/external-d4f04a8d9e0db95883b6.json", retrieval = "https://openapi.invalid/schema/external-d4f04a8d9e0db95883b6.json", media_type = "application/schema+json", json = _schema_resource("Table.json")),
     (id = "https://openapi.invalid/schema/external-d63f17fe8d72cf0d7cf6.json", retrieval = "https://openapi.invalid/schema/external-d63f17fe8d72cf0d7cf6.json", media_type = "application/schema+json", json = _schema_resource("Axis.json")),
+    (id = "https://openapi.invalid/schema/external-ff5293b18efe327c13ca.json", retrieval = "https://openapi.invalid/schema/external-ff5293b18efe327c13ca.json", media_type = "application/schema+json", json = _schema_resource("common.json")),
     (id = "https://openapi.invalid/schema/root.json", retrieval = "https://openapi.invalid/schema/root.json", media_type = "application/openapi+json", json = _schema_resource("openapi-outputs.json")),
 ]
 const _SCHEMA_ROOT_DATA = Any[
-    (resource = "https://openapi.invalid/schema/external-03b4b0c1c4cb478927d8.json", pointer = "", dialect = SchemaEngine.dialect(:draft202012)),
     (resource = "https://openapi.invalid/schema/external-10bc2d90b4937a24ed6a.json", pointer = "", dialect = SchemaEngine.dialect(:draft202012)),
     (resource = "https://openapi.invalid/schema/external-452deb9a66f9c658220c.json", pointer = "", dialect = SchemaEngine.dialect(:draft202012)),
     (resource = "https://openapi.invalid/schema/external-5cf8c57a6c6f703b2210.json", pointer = "", dialect = SchemaEngine.dialect(:draft202012)),
     (resource = "https://openapi.invalid/schema/external-c18992874a7ac06fab1a.json", pointer = "", dialect = SchemaEngine.dialect(:draft202012)),
     (resource = "https://openapi.invalid/schema/external-d4f04a8d9e0db95883b6.json", pointer = "", dialect = SchemaEngine.dialect(:draft202012)),
     (resource = "https://openapi.invalid/schema/external-d63f17fe8d72cf0d7cf6.json", pointer = "", dialect = SchemaEngine.dialect(:draft202012)),
+    (resource = "https://openapi.invalid/schema/external-ff5293b18efe327c13ca.json", pointer = "", dialect = SchemaEngine.dialect(:draft202012)),
     (resource = "https://openapi.invalid/schema/root.json", pointer = "/components/schemas/AggregateAxis", dialect = SchemaEngine.dialect(:draft202012)),
     (resource = "https://openapi.invalid/schema/root.json", pointer = "/components/schemas/Attachment", dialect = SchemaEngine.dialect(:draft202012)),
     (resource = "https://openapi.invalid/schema/root.json", pointer = "/components/schemas/Axis", dialect = SchemaEngine.dialect(:draft202012)),
     (resource = "https://openapi.invalid/schema/root.json", pointer = "/components/schemas/Column", dialect = SchemaEngine.dialect(:draft202012)),
     (resource = "https://openapi.invalid/schema/root.json", pointer = "/components/schemas/ComponentAxis", dialect = SchemaEngine.dialect(:draft202012)),
-    (resource = "https://openapi.invalid/schema/root.json", pointer = "/components/schemas/ContainerKind", dialect = SchemaEngine.dialect(:draft202012)),
     (resource = "https://openapi.invalid/schema/root.json", pointer = "/components/schemas/Dataset", dialect = SchemaEngine.dialect(:draft202012)),
     (resource = "https://openapi.invalid/schema/root.json", pointer = "/components/schemas/DatasetDtype", dialect = SchemaEngine.dialect(:draft202012)),
     (resource = "https://openapi.invalid/schema/root.json", pointer = "/components/schemas/DatasetLayout", dialect = SchemaEngine.dialect(:draft202012)),
@@ -454,12 +453,12 @@ struct TableDtype
 end
 _decode(::Type{TableDtype}, value) = _decode(TableDtype, value, true)
 function _decode(::Type{TableDtype}, value, _openapi_validate::Bool)
-    _openapi_validate && _validate_schema(_SPEC, (resource = "https://openapi.invalid/schema/external-03b4b0c1c4cb478927d8.json", pointer = "/\$defs/TableDtype"), value, "decoding TableDtype"; direction = :neutral)
+    _openapi_validate && _validate_schema(_SPEC, (resource = "https://openapi.invalid/schema/external-ff5293b18efe327c13ca.json", pointer = "/\$defs/TableDtype"), value, "decoding TableDtype"; direction = :neutral)
     return TableDtype(_decode_zoned(String, value, _openapi_validate))
 end
 function _encode(value::TableDtype)
     output = _encode_zoned(value.value)
-    return _validate_schema(_SPEC, (resource = "https://openapi.invalid/schema/external-03b4b0c1c4cb478927d8.json", pointer = "/\$defs/TableDtype"), output, "encoding TableDtype"; direction = :neutral)
+    return _validate_schema(_SPEC, (resource = "https://openapi.invalid/schema/external-ff5293b18efe327c13ca.json", pointer = "/\$defs/TableDtype"), output, "encoding TableDtype"; direction = :neutral)
 end
 Base.string(value::TableDtype) = string(value.value)
 
@@ -473,12 +472,12 @@ struct UnitSystem
 end
 _decode(::Type{UnitSystem}, value) = _decode(UnitSystem, value, true)
 function _decode(::Type{UnitSystem}, value, _openapi_validate::Bool)
-    _openapi_validate && _validate_schema(_SPEC, (resource = "https://openapi.invalid/schema/external-03b4b0c1c4cb478927d8.json", pointer = "/\$defs/UnitSystem"), value, "decoding UnitSystem"; direction = :neutral)
+    _openapi_validate && _validate_schema(_SPEC, (resource = "https://openapi.invalid/schema/external-ff5293b18efe327c13ca.json", pointer = "/\$defs/UnitSystem"), value, "decoding UnitSystem"; direction = :neutral)
     return UnitSystem(_decode_zoned(String, value, _openapi_validate))
 end
 function _encode(value::UnitSystem)
     output = _encode_zoned(value.value)
-    return _validate_schema(_SPEC, (resource = "https://openapi.invalid/schema/external-03b4b0c1c4cb478927d8.json", pointer = "/\$defs/UnitSystem"), output, "encoding UnitSystem"; direction = :neutral)
+    return _validate_schema(_SPEC, (resource = "https://openapi.invalid/schema/external-ff5293b18efe327c13ca.json", pointer = "/\$defs/UnitSystem"), output, "encoding UnitSystem"; direction = :neutral)
 end
 Base.string(value::UnitSystem) = string(value.value)
 
@@ -522,25 +521,6 @@ function _form_fields(_openapi_value::Column)
     _openapi_value.units isa Absent || push!(_openapi_output, "units" => _openapi_value.units)
     return _openapi_output
 end
-
-@doc "    ContainerKind\n\nKind of store container that holds an entry, for example variables or duals."
-struct ContainerKind
-    value::String
-    function ContainerKind(value::String)
-        value in ("variables","aux_variables","parameters","expressions","duals") || throw(ArgumentError("invalid ContainerKind value $(repr(value))"))
-        return new(value)
-    end
-end
-_decode(::Type{ContainerKind}, value) = _decode(ContainerKind, value, true)
-function _decode(::Type{ContainerKind}, value, _openapi_validate::Bool)
-    _openapi_validate && _validate_schema(_SPEC, (resource = "https://openapi.invalid/schema/external-03b4b0c1c4cb478927d8.json", pointer = "/\$defs/ContainerKind"), value, "decoding ContainerKind"; direction = :neutral)
-    return ContainerKind(_decode_zoned(String, value, _openapi_validate))
-end
-function _encode(value::ContainerKind)
-    output = _encode_zoned(value.value)
-    return _validate_schema(_SPEC, (resource = "https://openapi.invalid/schema/external-03b4b0c1c4cb478927d8.json", pointer = "/\$defs/ContainerKind"), output, "encoding ContainerKind"; direction = :neutral)
-end
-Base.string(value::ContainerKind) = string(value.value)
 
 @doc "    DatasetQualifiers\n\nNamed constants that hold for the whole array, with snake_case keys and string values. They tell apart datasets that share an entry type and entity types and hold values for the same rows, for example bound lower and bound upper. A reader needs them to read the values correctly."
 Base.@kwdef struct DatasetQualifiers
@@ -612,12 +592,12 @@ struct DatasetDtype
 end
 _decode(::Type{DatasetDtype}, value) = _decode(DatasetDtype, value, true)
 function _decode(::Type{DatasetDtype}, value, _openapi_validate::Bool)
-    _openapi_validate && _validate_schema(_SPEC, (resource = "https://openapi.invalid/schema/external-03b4b0c1c4cb478927d8.json", pointer = "/\$defs/DatasetDtype"), value, "decoding DatasetDtype"; direction = :neutral)
+    _openapi_validate && _validate_schema(_SPEC, (resource = "https://openapi.invalid/schema/external-ff5293b18efe327c13ca.json", pointer = "/\$defs/DatasetDtype"), value, "decoding DatasetDtype"; direction = :neutral)
     return DatasetDtype(_decode_zoned(String, value, _openapi_validate))
 end
 function _encode(value::DatasetDtype)
     output = _encode_zoned(value.value)
-    return _validate_schema(_SPEC, (resource = "https://openapi.invalid/schema/external-03b4b0c1c4cb478927d8.json", pointer = "/\$defs/DatasetDtype"), output, "encoding DatasetDtype"; direction = :neutral)
+    return _validate_schema(_SPEC, (resource = "https://openapi.invalid/schema/external-ff5293b18efe327c13ca.json", pointer = "/\$defs/DatasetDtype"), output, "encoding DatasetDtype"; direction = :neutral)
 end
 Base.string(value::DatasetDtype) = string(value.value)
 
@@ -886,12 +866,12 @@ struct RunStatus
 end
 _decode(::Type{RunStatus}, value) = _decode(RunStatus, value, true)
 function _decode(::Type{RunStatus}, value, _openapi_validate::Bool)
-    _openapi_validate && _validate_schema(_SPEC, (resource = "https://openapi.invalid/schema/external-03b4b0c1c4cb478927d8.json", pointer = "/\$defs/RunStatus"), value, "decoding RunStatus"; direction = :neutral)
+    _openapi_validate && _validate_schema(_SPEC, (resource = "https://openapi.invalid/schema/external-ff5293b18efe327c13ca.json", pointer = "/\$defs/RunStatus"), value, "decoding RunStatus"; direction = :neutral)
     return RunStatus(_decode_zoned(String, value, _openapi_validate))
 end
 function _encode(value::RunStatus)
     output = _encode_zoned(value.value)
-    return _validate_schema(_SPEC, (resource = "https://openapi.invalid/schema/external-03b4b0c1c4cb478927d8.json", pointer = "/\$defs/RunStatus"), output, "encoding RunStatus"; direction = :neutral)
+    return _validate_schema(_SPEC, (resource = "https://openapi.invalid/schema/external-ff5293b18efe327c13ca.json", pointer = "/\$defs/RunStatus"), output, "encoding RunStatus"; direction = :neutral)
 end
 Base.string(value::RunStatus) = string(value.value)
 

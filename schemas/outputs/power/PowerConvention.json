@@ -2,21 +2,152 @@
   "$schema": "https://json-schema.org/draft/2020-12/schema",
   "description": "The power convention for an outputs document. It limits the vocabulary fields. The generic schema checks the structure.",
   "properties": {
-    "kind": { "$ref": "common.json#/$defs/Kind" },
-    "models": { "items": { "properties": {
-      "model_type": { "$ref": "common.json#/$defs/ModelType" },
-      "settings": {
-        "required": ["base_power", "network_resolution"],
+    "kind": {
+      "$ref": "common.json#/$defs/Kind"
+    },
+    "models": {
+      "items": {
         "properties": {
-          "base_power": { "type": "number", "exclusiveMinimum": 0,
-            "description": "Base power of the system, in MVA." },
-          "network_resolution": { "$ref": "common.json#/$defs/NetworkResolution" } } },
-      "attachments": { "items": { "properties": {
-        "format": { "$ref": "common.json#/$defs/AttachmentFormat" } } } },
-      "datasets": { "items": { "properties": {
-        "quantity_kind": { "$ref": "common.json#/$defs/QuantityKind" } } } },
-      "tables": { "items": { "properties": { "columns": { "items": { "properties": {
-        "quantity_kind": { "$ref": "common.json#/$defs/QuantityKind" } } } } } } }
-    } } }
+          "model_type": {
+            "$ref": "common.json#/$defs/ModelType"
+          },
+          "settings": {
+            "required": [
+              "base_power",
+              "network_resolution"
+            ],
+            "properties": {
+              "base_power": {
+                "type": "number",
+                "exclusiveMinimum": 0,
+                "description": "Base power of the system, in MVA."
+              },
+              "network_resolution": {
+                "$ref": "common.json#/$defs/NetworkResolution"
+              }
+            }
+          },
+          "attachments": {
+            "items": {
+              "properties": {
+                "format": {
+                  "$ref": "common.json#/$defs/AttachmentFormat"
+                }
+              }
+            }
+          },
+          "datasets": {
+            "items": {
+              "properties": {
+                "quantity_kind": {
+                  "$ref": "common.json#/$defs/QuantityKind"
+                },
+                "qualifiers": {
+                  "type": "object",
+                  "additionalProperties": false,
+                  "properties": {
+                    "bound": {
+                      "enum": [
+                        "lower",
+                        "upper"
+                      ]
+                    },
+                    "flow_direction": {
+                      "enum": [
+                        "from_to",
+                        "to_from"
+                      ]
+                    },
+                    "reserve_direction": {
+                      "enum": [
+                        "up",
+                        "down"
+                      ]
+                    },
+                    "reserve_scale": {
+                      "enum": [
+                        "unscaled",
+                        "deployed"
+                      ]
+                    },
+                    "reserve_side": {
+                      "enum": [
+                        "discharge",
+                        "charge"
+                      ]
+                    },
+                    "power": {
+                      "enum": [
+                        "active",
+                        "reactive"
+                      ]
+                    }
+                  }
+                },
+                "annotations": {
+                  "type": "object",
+                  "additionalProperties": false,
+                  "properties": {
+                    "container": {
+                      "$ref": "common.json#/$defs/ContainerKind"
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "tables": {
+            "items": {
+              "properties": {
+                "columns": {
+                  "items": {
+                    "properties": {
+                      "quantity_kind": {
+                        "$ref": "common.json#/$defs/QuantityKind"
+                      }
+                    }
+                  }
+                }
+              }
+            }
+          }
+        },
+        "allOf": [
+          {
+            "if": {
+              "properties": {
+                "model_type": {
+                  "enum": [
+                    "decision",
+                    "emulation"
+                  ]
+                }
+              },
+              "required": [
+                "model_type"
+              ]
+            },
+            "then": {
+              "properties": {
+                "datasets": {
+                  "items": {
+                    "required": [
+                      "annotations"
+                    ],
+                    "properties": {
+                      "annotations": {
+                        "required": [
+                          "container"
+                        ]
+                      }
+                    }
+                  }
+                }
+              }
+            }
+          }
+        ]
+      }
+    }
   }
 }

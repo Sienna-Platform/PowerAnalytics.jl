@@ -2,16 +2,6 @@
   "$schema": "https://json-schema.org/draft/2020-12/schema",
   "title": "Sienna outputs common definitions",
   "$defs": {
-    "ContainerKind": {
-      "enum": [
-        "variables",
-        "aux_variables",
-        "parameters",
-        "expressions",
-        "duals"
-      ],
-      "description": "Kind of store container that holds an entry, for example variables or duals."
-    },
     "DatasetDtype": {
       "enum": [
         "f64",
