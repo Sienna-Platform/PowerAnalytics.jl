@@ -329,3 +329,148 @@ function write_status!(w::IS.OutputsWriter, ::Val{:running})
     close(w.file)
     return
 end
+
+# A copy of `sys` with the entities that the multi-axis fixtures name: the reserve `Reg_Up`,
+# the areas `area1` and `area2`, the three-winding transformer `T1`, and a forced outage on
+# each of the first two lines by name.
+function multi_axis_system(sys::PSY.System)
+    sys = deepcopy(sys)
+    PSY.add_component!(
+        sys,
+        PSY.OnlineReserve{PSY.ReserveUp}(;
+            name = "Reg_Up",
+            available = true,
+            time_frame = 10.0,
+        ),
+    )
+    for name in ("area1", "area2")
+        PSY.add_component!(sys, PSY.Area(name))
+    end
+    buses = sort!(collect(PSY.get_components(PSY.ACBus, sys)); by = PSY.get_name)
+    star = PSY.ACBus(nothing)
+    PSY.set_name!(star, "star")
+    PSY.set_number!(star, 99)
+    PSY.set_bustype!(star, PSY.ACBusTypes.PQ)
+    PSY.add_component!(sys, star)
+    circuits = map(buses[1:3]) do bus
+        arc = PSY.Arc(; from = bus, to = star)
+        PSY.add_component!(sys, arc)
+        return PSY.TransformerCircuit(true, arc, 1.0)
+    end
+    PSY.add_component!(
+        sys, PSY.ThreeWindingTransformer("T1", circuits[1], circuits[2], circuits[3], star),
+    )
+    lines = sort!(collect(PSY.get_components(PSY.Line, sys)); by = PSY.get_name)
+    for line in lines[1:2]
+        PSY.add_supplemental_attribute!(
+            sys, line,
+            PSY.GeometricDistributionForcedOutage(;
+                mean_time_to_recovery = 1.0, outage_transition_probability = 0.1,
+            ),
+        )
+    end
+    return sys
+end
+
+"""
+Return the component axis whose column `j` holds the entities `columns[j]`, and its axis
+data. Every column has the same number of entities; row `i` is `(columns[1][i], ...)`.
+"""
+function multi_axis_component_axis(columns::Vector{<:AbstractVector})
+    n = length(first(columns))
+    axis = IS.ComponentAxis(
+        [IS.ComponentAxisColumn(string(nameof(typeof(first(col))))) for col in columns],
+        n,
+    )
+    ids = Int64[IS.get_id(columns[j][i]) for j in eachindex(columns), i in 1:n]
+    labels = String[IS.output_label(columns[j][i]) for j in eachindex(columns), i in 1:n]
+    return axis, IS.AxisData(ids, labels)
+end
+
+# Cell value of the multi-axis fixture: `rows[k]` is the 1-based row on the `k`-th non-time axis
+# in document order, `e` the execution, `h` the horizon or time step.
+function multi_axis_value(e::Int, rows::Tuple, h::Int)
+    return 10000.0 * e + sum(rows[k] * 10.0^(4 - k) for k in eachindex(rows)) + h
+end
+
+"""
+    write_multi_axis_outputs(dir, sys, axes, axis_data; executions = 2, horizon = 3,
+        interval_steps = 2, model_type = "decision") -> dir
+
+Write an outputs artifact with one model `model` and one dataset
+`MultiAxisVariable__test` (entry type `MultiAxisVariable`, SU `ActivePower`, container
+`variables`). `axes` are the non-time axes of the dataset in document order and `axis_data`
+holds the data of each, by axis name. A decision model has the axes `[execution, axes...,
+horizon]`, an emulation model `[time, axes...]` with `horizon` time steps. The cell at
+execution `e`, rows `(r1, ...)` of `axes`, and step `h` is `multi_axis_value(e, (r1, ...), h)`.
+"""
+function write_multi_axis_outputs(
+    dir::AbstractString,
+    sys::PSY.System,
+    axes::Vector{<:IS.OutputAxis},
+    axis_data::Dict{String, <:IS.AbstractAxisData};
+    executions::Int = 2,
+    horizon::Int = 3,
+    interval_steps::Int = 2,
+    model_type::String = "decision",
+)
+    hour = Dates.Hour(1)
+    uuid = string(PSY.get_system_uuid(sys))
+    bundle = "system-$uuid"
+    is_decision = model_type == "decision"
+    n_exec = is_decision ? executions : 1
+    lead = IS.OutputAxis[IS.TimeAxis(FIXTURE_START, hour, horizon)]
+    tail = IS.OutputAxis[]
+    if is_decision
+        lead = IS.OutputAxis[IS.ExecutionAxis(
+            FIXTURE_START,
+            interval_steps * hour,
+            executions,
+        )]
+        tail = IS.OutputAxis[IS.HorizonAxis(hour, horizon)]
+    end
+    all_axes = IS.OutputAxis[lead..., axes..., tail...]
+    dataset = IS.dataset_descriptor(
+        "MultiAxisVariable__test", "MultiAxisVariable", all_axes;
+        quantity_kind = "ActivePower", unit_system = IS.SU,
+        annotations = Dict("container" => "variables"),
+    )
+    model = IS.OutputsModel(;
+        name = "model", model_type = model_type, source_data_uuid = uuid,
+        supports_realized_values_post_calculation = false,
+        settings = Dict{String, Any}("base_power" => FIXTURE_BASE_POWER),
+        axes = all_axes, datasets = [dataset],
+        tables = [
+            IS.OutputTable(
+                "optimizer_stats", n_exec,
+                [IS.OutputColumn("execution", "i64"), IS.OutputColumn("objective", "f64")],
+            ),
+        ],
+    )
+    producer = IS.ProducerInfo("PowerOperationsModels", "0.1.0", "julia $VERSION")
+    doc = IS.OutputsDocument("single", producer, Dict(uuid => bundle), [model])
+    keyed = Dict{Tuple{String, String}, IS.AbstractAxisData}(
+        ("model", name) => data for (name, data) in axis_data
+    )
+    w = IS.open_outputs_writer(dir, doc; axis_data = keyed)
+    # The array has the dimensions of the document axes in reverse; `Tuple(idx)` reversed
+    # is the document-order index.
+    dims = reverse([IS.axis_length(axis) for axis in all_axes])
+    vals = map(CartesianIndices(Tuple(dims))) do idx
+        doc_index = reverse(Tuple(idx))
+        if is_decision
+            return multi_axis_value(
+                doc_index[1], doc_index[2:(end - 1)], doc_index[end],
+            )
+        end
+        return multi_axis_value(1, doc_index[2:end], doc_index[1])
+    end
+    IS.write_values!(w, "model", "MultiAxisVariable__test", vals)
+    IS.write_table!(
+        w, "model", "optimizer_stats",
+        (execution = collect(1:n_exec), objective = [1000.0 * e for e in 1:n_exec]),
+    )
+    PSY.to_file(sys, joinpath(dir, bundle))
+    IS.finalize!(w; status = IS.Simulation.RunStatus.SUCCESSFULLY_FINALIZED)
+    return dir
+end

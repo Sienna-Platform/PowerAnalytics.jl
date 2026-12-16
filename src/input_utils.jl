@@ -407,18 +407,28 @@ function _axis_ids(o::LoadedOutputs, name::String)
     end
 end
 
-function _labels(o::LoadedOutputs, d, axis::IS.ComponentAxis)
+# The name of each row of a non-time axis. A component row joins the labels of its columns
+# with `__`; a label row is its label; an aggregate row is its row label.
+function _labels(o::LoadedOutputs, axis::IS.ComponentAxis)
     data = IS.read_axis_data(get_reader(o), get_model_name(o), IS.axis_name(axis))
     labels = IS.get_labels(data)
-    if size(labels, 1) != 1
-        throw(
-            ArgumentError(
-                "model $(get_model_name(o)): dataset $(IS.get_name(d)) has " *
-                "$(size(labels, 1)) columns per component, the wide read shows one",
-            ),
-        )
-    end
-    return vec(labels)
+    return String[join(view(labels, :, i), "__") for i in axes(labels, 2)]
+end
+
+function _labels(o::LoadedOutputs, axis::IS.AggregateAxis)
+    data = IS.read_axis_data(get_reader(o), get_model_name(o), IS.axis_name(axis))
+    return IS.get_labels(data)
+end
+
+_labels(::LoadedOutputs, axis::IS.LabelAxis) = axis.labels
+
+# The names of the columns of the product of the rows of the non-time axes. `rows` is in the
+# order of the array that IS returns, so the first axis varies fastest. A name joins its row
+# names in the order of the dataset axes, which is the reverse.
+_column_names(rows) = rows
+
+function _column_names(first_rows, second_rows)
+    return vec([string(b, "__", a) for a in first_rows, b in second_rows])
 end
 
 # Rows kept from each execution: all steps for one execution, else one interval.
@@ -500,50 +510,98 @@ end
 
 _row_columns(arr::AbstractMatrix, rows) = [arr[c, rows] for c in axes(arr, 1)]
 
-# Each `_read_layout` returns (timestamps, one vector per component, labels).
-function _read_layout(
-    axes::Tuple{IS.HorizonAxis, IS.ComponentAxis, IS.ExecutionAxis},
-    o, d, start_time, len,
+_is_time_axis(::IS.OutputAxis) = false
+_is_time_axis(::IS.TimeAxis) = true
+_is_time_axis(::IS.ExecutionAxis) = true
+_is_time_axis(::IS.HorizonAxis) = true
+
+# `arr` with its dimensions in the order `perm`, as an array over the first dimension, the
+# product of the middle dimensions (the first of them varies fastest), and the last.
+function _merge_middle(arr::AbstractArray, perm::Vector{Int})
+    permuted = permutedims(arr, perm)
+    return reshape(permuted, size(permuted, 1), :, size(permuted, ndims(permuted)))
+end
+
+# `arr` with its dimensions in the order `perm`, as an array over the product of the leading
+# dimensions (the first of them varies fastest) and the last.
+function _merge_leading(arr::AbstractArray, perm::Vector{Int})
+    permuted = permutedims(arr, perm)
+    return reshape(permuted, :, size(permuted, ndims(permuted)))
+end
+
+# Returns (timestamps, one vector per column, column names). `axes` are in the order of the
+# array that IS returns. A `_read_time_layout` method per set of time axes reorders the
+# dimensions to the time dimensions around the non-time ones.
+function _read_layout(o, d, axes, start_time, len)
+    time_pos = findall(_is_time_axis, axes)
+    other_pos = findall(!_is_time_axis, axes)
+    if !(length(other_pos) in 1:2)
+        throw(
+            ArgumentError(
+                "model $(get_model_name(o)): the wide read shows one or two axes besides " *
+                "time, and dataset $(IS.get_name(d)) has $(length(other_pos)), with axes " *
+                join(reverse(map(IS.axis_name, axes)), ", "),
+            ),
+        )
+    end
+    column_names = _column_names((_labels(o, axes[i]) for i in other_pos)...)
+    ts, columns = _read_time_layout(
+        Tuple(axes[time_pos]), time_pos, other_pos, o, d, start_time, len,
+    )
+    if length(columns) != length(column_names)
+        throw(
+            ArgumentError(
+                "model $(get_model_name(o)): dataset $(IS.get_name(d)) has " *
+                "$(length(columns)) columns and $(length(column_names)) column names",
+            ),
+        )
+    end
+    return ts, columns, column_names
+end
+
+function _read_time_layout(
+    time_axes::Tuple{IS.HorizonAxis, IS.ExecutionAxis},
+    time_pos, other_pos, o, d, start_time, len,
 )
-    horizon, component, exec = axes
+    horizon, exec = time_axes
     n = _steps_per_execution(exec, horizon, o, "dataset $(IS.get_name(d))")
     ts = _joined_timestamps(IS.axis_timestamps(exec), horizon, n)
     rows = _window(ts, start_time, len)
     executions = _execution_range(rows, n)
-    arr = _read_executions(o, d, executions)
+    arr = _merge_middle(
+        _read_executions(o, d, executions), [time_pos[1]; other_pos; time_pos[2]],
+    )
     columns = _stack_columns(arr, n, rows .- (first(executions) - 1) * n)
-    return ts[rows], columns, _labels(o, d, component)
+    return ts[rows], columns
 end
 
-function _read_layout(
-    axes::Tuple{IS.ComponentAxis, IS.ExecutionAxis},
-    o, d, start_time, len,
+function _read_time_layout(
+    time_axes::Tuple{IS.ExecutionAxis},
+    time_pos, other_pos, o, d, start_time, len,
 )
-    component, exec = axes
-    ts = IS.axis_timestamps(exec)
+    ts = IS.axis_timestamps(only(time_axes))
     rows = _window(ts, start_time, len)
     executions = _execution_range(rows, 1)
-    arr = _read_executions(o, d, executions)
-    columns = _row_columns(arr, rows .- (first(executions) - 1))
-    return ts[rows], columns, _labels(o, d, component)
+    arr = _merge_leading(_read_executions(o, d, executions), [other_pos; time_pos])
+    return ts[rows], _row_columns(arr, rows .- (first(executions) - 1))
 end
 
-function _read_layout(
-    axes::Tuple{IS.ComponentAxis, IS.TimeAxis},
-    o, d, start_time, len,
+function _read_time_layout(
+    time_axes::Tuple{IS.TimeAxis},
+    time_pos, other_pos, o, d, start_time, len,
 )
-    component, time = axes
-    ts = IS.axis_timestamps(time)
+    ts = IS.axis_timestamps(only(time_axes))
     rows = _window(ts, start_time, len)
-    arr = _read_executions(o, d, Colon())
-    return ts[rows], _row_columns(arr, rows), _labels(o, d, component)
+    arr = _merge_leading(_read_executions(o, d, Colon()), [other_pos; time_pos])
+    return ts[rows], _row_columns(arr, rows)
 end
 
-function _read_layout(axes, o, d, start_time, len)
+function _read_time_layout(time_axes, time_pos, other_pos, o, d, start_time, len)
     throw(
         ArgumentError(
             "model $(get_model_name(o)): the wide read cannot show dataset " *
-            "$(IS.get_name(d)) with axes $(join(reverse(map(IS.axis_name, axes)), ", "))",
+            "$(IS.get_name(d)) with time axes " *
+            join(reverse(map(IS.axis_name, time_axes)), ", "),
         ),
     )
 end
@@ -563,8 +621,8 @@ function _build_frame(o::LoadedOutputs, d::IS.OutputDataset, ts, columns::Vector
 end
 
 function _read_frame(o::LoadedOutputs, d::IS.OutputDataset, start_time, len)
-    axes = Tuple(reverse(IS.get_dataset_axes(get_model(o), d)))
-    return _build_frame(o, d, _read_layout(axes, o, d, start_time, len)...)
+    axes = reverse(IS.get_dataset_axes(get_model(o), d))
+    return _build_frame(o, d, _read_layout(o, d, axes, start_time, len)...)
 end
 
 # The full wide frame of `d`, read once per `o`. Callers copy before a change.
@@ -581,7 +639,11 @@ end
 
 """
 Read a named key from `o` as a wide `DataFrame`: `$DATETIME_COL` plus one column per
-component label, in natural units. Decision-model executions join into one time axis.
+combination of rows of the dataset's one or two non-time axes, in natural units. The first
+axis in the array that IS returns, which is the last of the dataset's axes, varies fastest.
+A column name joins its row names with `__` in the order of the dataset's axes. A component
+row is named by its column labels joined with `__`, a label row by its label, and an
+aggregate row by its row label. Decision-model executions join into one time axis.
 `key` holds the dataset name, e.g. `VariableName("ActivePowerVariable__ThermalStandard")`.
 Throw `NoOutputError` when the model has no dataset of that name, and `ArgumentError` when
 the dataset's `container` annotation does not match the kind of `key` or when `key` gives

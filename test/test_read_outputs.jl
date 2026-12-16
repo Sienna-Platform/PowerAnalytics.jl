@@ -438,3 +438,140 @@ end
     @test df[1, label] ==
           _fixture_value("NodalBalanceConstraint", 1, 1, 1) / FIXTURE_BASE_POWER
 end
+
+test_ma_sys = multi_axis_system(test_ro_sys)
+const MA_STEPS = [(1, 1), (1, 2), (2, 1), (2, 2)]
+
+function _ma_read(axes, axis_data; kwargs...)
+    out = load_outputs(
+        write_multi_axis_outputs(
+            mktempdir(), test_ma_sys, axes, axis_data; kwargs...,
+        ),
+    )
+    return PA.read_key_wide(out, PA.VariableName("MultiAxisVariable__test"))
+end
+
+# The cells of `df` in column `name` equal the fixture values of the rows `rows`.
+function _ma_column_matches(df, name, rows, steps)
+    return df[!, name] ==
+           [multi_axis_value(e, rows, h) * FIXTURE_BASE_POWER for (e, h) in steps]
+end
+
+@testset "wide read of a two-column component axis" begin
+    reserve = PSY.get_component(PSY.OnlineReserve{PSY.ReserveUp}, test_ma_sys, "Reg_Up")
+    gens = [
+        PSY.get_component(PSY.ThermalStandard, test_ma_sys, n) for
+        n in _fixture_labels(test_ma_sys, PSY.ThermalStandard)[1:2]
+    ]
+    axis, data = multi_axis_component_axis([[reserve, reserve], gens])
+    @test IS.axis_name(axis) == "OnlineReserve__ThermalStandard"
+    df = _ma_read([axis], Dict(IS.axis_name(axis) => data))
+    gen_names = PSY.get_name.(gens)
+    @test names(df)[2:end] == ["Reg_Up__$(gen_names[1])", "Reg_Up__$(gen_names[2])"]
+    @test df[!, PA.DATETIME_COL] == [FIXTURE_START + Dates.Hour(i) for i in 0:3]
+    for (i, name) in enumerate(names(df)[2:end])
+        @test _ma_column_matches(df, name, (i,), MA_STEPS)
+    end
+end
+
+@testset "wide read of a component axis with a label axis" begin
+    transformer = PSY.get_component(PSY.ThreeWindingTransformer, test_ma_sys, "T1")
+    axis, data = multi_axis_component_axis([[transformer]])
+    windings = IS.LabelAxis("winding", ["primary", "secondary", "tertiary"])
+    df = _ma_read(
+        [axis, windings], Dict(IS.axis_name(axis) => data),
+    )
+    @test names(df)[2:end] == ["T1__primary", "T1__secondary", "T1__tertiary"]
+    # The winding axis is the last of the document axes, so it varies fastest.
+    for (j, name) in enumerate(names(df)[2:end])
+        @test _ma_column_matches(df, name, (1, j), MA_STEPS)
+    end
+    df = _ma_read([windings, axis], Dict(IS.axis_name(axis) => data))
+    @test names(df)[2:end] == ["primary__T1", "secondary__T1", "tertiary__T1"]
+    for (j, name) in enumerate(names(df)[2:end])
+        @test _ma_column_matches(df, name, (j, 1), MA_STEPS)
+    end
+end
+
+@testset "wide read of an aggregate axis" begin
+    lines = sort!(
+        collect(PSY.get_components(PSY.Line, test_ma_sys)); by = PSY.get_name,
+    )
+    ids = Int64[IS.get_id(l) for l in lines]
+    axis = IS.AggregateAxis("branch_aggregates", 2)
+    data = IS.AggregateAxisData(
+        ["101_102_double_circuit", "L7"],
+        [ids[1:2], ids[3:3]],
+        [["Line", "Line"], ["Line"]],
+    )
+    df = _ma_read([axis], Dict("branch_aggregates" => data))
+    @test names(df)[2:end] == ["101_102_double_circuit", "L7"]
+    for (i, name) in enumerate(names(df)[2:end])
+        @test _ma_column_matches(df, name, (i,), MA_STEPS)
+    end
+end
+
+@testset "wide read of two component axes" begin
+    areas = [PSY.get_component(PSY.Area, test_ma_sys, n) for n in ("area1", "area2")]
+    outages = sort!(
+        collect(
+            PSY.get_supplemental_attributes(
+                PSY.GeometricDistributionForcedOutage, test_ma_sys,
+            ),
+        );
+        by = IS.get_id,
+    )
+    area_axis, area_data = multi_axis_component_axis([areas])
+    outage_axis, outage_data = multi_axis_component_axis([outages])
+    @test IS.axis_name(outage_axis) == "GeometricDistributionForcedOutage"
+    df = _ma_read(
+        [area_axis, outage_axis],
+        Dict(
+            IS.axis_name(area_axis) => area_data,
+            IS.axis_name(outage_axis) => outage_data,
+        ),
+    )
+    o = [IS.output_label(x) for x in outages]
+    # IS returns the dimensions in the reverse of the document axes, so the outage axis,
+    # the last document axis, varies fastest. A name joins the rows in document order.
+    @test names(df)[2:end] ==
+          ["area1__$(o[1])", "area1__$(o[2])", "area2__$(o[1])", "area2__$(o[2])"]
+    for (area, outage) in Iterators.product(1:2, 1:2)
+        name = "area$(area)__$(o[outage])"
+        @test _ma_column_matches(df, name, (area, outage), MA_STEPS)
+    end
+end
+
+@testset "wide read of a multi-axis emulation dataset" begin
+    reserve = PSY.get_component(PSY.OnlineReserve{PSY.ReserveUp}, test_ma_sys, "Reg_Up")
+    gens = [
+        PSY.get_component(PSY.ThermalStandard, test_ma_sys, n) for
+        n in _fixture_labels(test_ma_sys, PSY.ThermalStandard)[1:2]
+    ]
+    axis, data = multi_axis_component_axis([[reserve, reserve], gens])
+    windings = IS.LabelAxis("winding", ["primary", "secondary"])
+    df = _ma_read(
+        [axis, windings], Dict(IS.axis_name(axis) => data);
+        model_type = "emulation", horizon = 4,
+    )
+    g = PSY.get_name.(gens)
+    @test names(df)[2:end] ==
+          ["Reg_Up__$(g[1])__primary", "Reg_Up__$(g[1])__secondary",
+        "Reg_Up__$(g[2])__primary", "Reg_Up__$(g[2])__secondary"]
+    @test nrow(df) == 4
+    for (i, j) in Iterators.product(1:2, 1:2)
+        name = "Reg_Up__$(g[i])__" * ("primary", "secondary")[j]
+        @test _ma_column_matches(df, name, (i, j), [(1, h) for h in 1:4])
+    end
+end
+
+@testset "a dataset with three non-time axes throws and names the dataset" begin
+    transformer = PSY.get_component(PSY.ThreeWindingTransformer, test_ma_sys, "T1")
+    axis, data = multi_axis_component_axis([[transformer]])
+    a = IS.LabelAxis("a", ["x"])
+    b = IS.LabelAxis("b", ["y"])
+    msg = _error_message(
+        () -> _ma_read([axis, a, b], Dict(IS.axis_name(axis) => data)),
+    )
+    @test occursin("MultiAxisVariable__test", msg) && occursin("model model", msg)
+end
