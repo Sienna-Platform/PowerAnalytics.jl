@@ -17,6 +17,15 @@ Order = [:module, :type, :function, :macro]
 Private = false
 ```
 
+## Loading Outputs
+
+```@autodocs
+Modules = [PowerAnalytics]
+Pages   = ["load_outputs.jl", "realized_outputs.jl", "output_units.jl"]
+Order = [:module, :type, :function, :macro]
+Private = false
+```
+
 ## Basic Metric Interface
 
 The basic [`Metric`](@ref) interface consists of calling a `Metric` itself, for computing
