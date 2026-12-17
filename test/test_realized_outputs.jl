@@ -101,3 +101,11 @@ end
     msg = _error_message(() -> PA.realized_timestamps(out))
     @test occursin("model model has neither a time nor an execution axis", msg)
 end
+
+@testset "read_realized_key_wide checks the container annotation" begin
+    out = load_outputs(write_synthetic_outputs(mktempdir(), test_rz_sys))
+    key = PA.ExpressionName("ActivePowerVariable__ThermalStandard")
+    @test_throws ArgumentError PA.read_realized_key_wide(out, key)
+    msg = _error_message(() -> PA.read_realized_key_wide(out, key))
+    @test occursin("container variables", msg) && occursin("container expressions", msg)
+end

@@ -1,38 +1,3 @@
-module OutputsFixtureKeys
-import InfrastructureSystems as IS
-import InfrastructureOptimizationModels as IOM
-
-struct ActivePowerVariable <: IOM.VariableType end
-IOM.output_unit_system(::Type{ActivePowerVariable}) = IS.SU
-IOM.quantity_kind(::Type{ActivePowerVariable}) = "ActivePower"
-
-struct ProductionCostExpression <: IOM.ExpressionType end
-IOM.output_unit_system(::Type{ProductionCostExpression}) = IS.NU
-IOM.quantity_kind(::Type{ProductionCostExpression}) = "Money"
-IOM.natural_units(::Type{ProductionCostExpression}) = "\$"
-
-struct ActivePowerTimeSeriesParameter <: IOM.TimeSeriesParameter end
-IOM.output_unit_system(::Type{ActivePowerTimeSeriesParameter}) = IS.SU
-IOM.quantity_kind(::Type{ActivePowerTimeSeriesParameter}) = "ActivePower"
-
-struct NodalBalanceConstraint <: IOM.ConstraintType end
-IOM.output_unit_system(::Type{NodalBalanceConstraint}) = IS.SU
-IOM.quantity_kind(::Type{NodalBalanceConstraint}) = "CostPerEnergy"
-
-struct PostContingencyFlowRateConstraint <: IOM.ConstraintType end
-IOM.output_unit_system(::Type{PostContingencyFlowRateConstraint}) = IS.SU
-IOM.quantity_kind(::Type{PostContingencyFlowRateConstraint}) = "CostPerEnergy"
-
-struct VoltageMagnitude <: IOM.AuxVariableType end
-IOM.output_unit_system(::Type{VoltageMagnitude}) = IS.CU
-IOM.quantity_kind(::Type{VoltageMagnitude}) = "Voltage"
-
-struct PhaseShifterAngle <: IOM.VariableType end
-IOM.output_unit_system(::Type{PhaseShifterAngle}) = IS.NU
-IOM.quantity_kind(::Type{PhaseShifterAngle}) = "Angle"
-IOM.natural_units(::Type{PhaseShifterAngle}) = "rad"
-end
-
 const FIXTURE_BASE_POWER = 100.0
 const FIXTURE_START = Dates.DateTime(2024, 1, 1)
 const FIXTURE_DATASET_OFFSETS = Dict(
@@ -40,9 +5,22 @@ const FIXTURE_DATASET_OFFSETS = Dict(
     "ProductionCostExpression" => 0.25,
     "VoltageMagnitude" => 0.5,
     "ActivePowerTimeSeriesParameter" => 0.75,
-    "PhaseShifterAngle" => 0.0,
     "NodalBalanceConstraint" => 0.875,
-    "PostContingencyFlowRateConstraint" => 0.9375,
+    "FlowRateConstraint" => 0.0625,
+    "PowerAboveMinimumVariable" => 0.125,
+    "PhaseShifterAngle" => 0.0,
+)
+
+# Container, quantity kind, unit system, and natural units of each fixture entry type.
+const FIXTURE_ENTRY_UNITS = Dict(
+    "ActivePowerVariable" => ("variables", "ActivePower", IS.SU, ""),
+    "ProductionCostExpression" => ("expressions", "Money", IS.NU, "\$"),
+    "VoltageMagnitude" => ("aux_variables", "Voltage", IS.CU, ""),
+    "NodalBalanceConstraint" => ("duals", "CostPerEnergy", IS.SU, ""),
+    "ActivePowerTimeSeriesParameter" => ("parameters", "ActivePower", IS.SU, ""),
+    "FlowRateConstraint" => ("duals", "CostPerEnergy", IS.SU, ""),
+    "PowerAboveMinimumVariable" => ("variables", "ActivePower", IS.SU, ""),
+    "PhaseShifterAngle" => ("variables", "Angle", IS.NU, "rad"),
 )
 
 function _error_message(f)
@@ -71,18 +49,131 @@ function _fixture_axis_data(
     return IS.AxisData(reshape(ids, 1, :), reshape(labels, 1, :))
 end
 
+# The sorted labels of a fixture axis. Subset `north` holds the first `(n - 1) ÷ 2` labels
+# and `south` the labels after them but the last, so the last label is in neither subset.
+function _fixture_subset_labels(labels::Vector{String}, subset::String)
+    k = div(length(labels) - 1, 2)
+    if isempty(subset)
+        return labels
+    elseif subset == "north"
+        return labels[1:k]
+    elseif subset == "south"
+        return labels[(k + 1):(end - 1)]
+    end
+    throw(ArgumentError("the fixture has no subset $subset"))
+end
+
+function _fixture_subset_suffix(subset::String)
+    if isempty(subset)
+        return ""
+    end
+    return "__" * subset
+end
+
+# One dataset of the fixture. Its cells are `sign` times the fixture values of `entry_type`.
+function _fixture_dataset(
+    entry_type::String,
+    ::Type{C};
+    subset::String = "",
+    suffix::String = "",
+    qualifiers::Dict{String, String} = Dict{String, String}(),
+    sign::Float64 = 1.0,
+) where {C <: PSY.Component}
+    return (
+        name = string(entry_type, "__", nameof(C), _fixture_subset_suffix(subset), suffix),
+        entry_type = entry_type,
+        axis_key = (C, subset),
+        qualifiers = qualifiers,
+        sign = sign,
+    )
+end
+
+function _fixture_datasets(
+    with_bounds::Bool,
+    with_subsets::Bool,
+    with_phase_shifter_angle::Bool,
+)
+    datasets = [
+        _fixture_dataset("ActivePowerVariable", PSY.ThermalStandard),
+        _fixture_dataset("ProductionCostExpression", PSY.ThermalStandard),
+        _fixture_dataset("VoltageMagnitude", PSY.ACBus),
+        _fixture_dataset("NodalBalanceConstraint", PSY.ACBus),
+        _fixture_dataset("ActivePowerTimeSeriesParameter", PSY.PowerLoad),
+    ]
+    if with_phase_shifter_angle
+        push!(datasets, _fixture_dataset("PhaseShifterAngle", PSY.ACBus))
+    end
+    if with_bounds
+        push!(
+            datasets,
+            _fixture_dataset(
+                "FlowRateConstraint", PSY.Line;
+                suffix = "__lb", qualifiers = Dict("bound" => "lower"), sign = -1.0,
+            ),
+            _fixture_dataset(
+                "FlowRateConstraint", PSY.Line;
+                suffix = "__ub", qualifiers = Dict("bound" => "upper"),
+            ),
+        )
+    end
+    if with_subsets
+        push!(
+            datasets,
+            _fixture_dataset(
+                "PowerAboveMinimumVariable", PSY.ThermalStandard; subset = "north",
+            ),
+            _fixture_dataset(
+                "PowerAboveMinimumVariable", PSY.ThermalStandard;
+                subset = "south", sign = -1.0,
+            ),
+        )
+    end
+    return datasets
+end
+
+function _fixture_descriptor(dataset, axes::Vector{IS.OutputAxis})
+    container, kind, unit_system, natural_units = FIXTURE_ENTRY_UNITS[dataset.entry_type]
+    return IS.dataset_descriptor(
+        dataset.name,
+        dataset.entry_type,
+        axes;
+        quantity_kind = kind,
+        unit_system = unit_system,
+        natural_units = natural_units,
+        qualifiers = dataset.qualifiers,
+        annotations = Dict("container" => container),
+    )
+end
+
 """
     write_synthetic_outputs(dir, sys; model_type = "decision", executions = 2, horizon = 4,
-        interval_steps = 2, status = :success, models = ["model"], settings = Dict(),
-        with_phase_shifter_angle = false, attachments = []) -> dir
+        interval_steps = 2, status = :success, models = ["model"], with_base_power = true,
+        with_network_resolution = true, nan_execution = 0, settings = Dict(),
+        with_phase_shifter_angle = false, attachments = [], with_bounds = false,
+        with_subsets = false) -> dir
 
 Write a small outputs artifact for `sys` into `dir`, and the bundle of `sys` beside it.
-Every model holds the datasets `ActivePowerVariable` and `ProductionCostExpression` on
-`ThermalStandard`, `VoltageMagnitude` and `NodalBalanceConstraint` (SU, `CostPerEnergy`,
-container `duals`) on `ACBus`, `ActivePowerTimeSeriesParameter` (SU,
-`ActivePower`, container `parameters`) on `PowerLoad`, and the table `optimizer_stats`
-(`execution` i64, `objective` f64, one row per execution). The settings hold
-`base_power = FIXTURE_BASE_POWER`. Component labels are sorted names.
+Every model holds these datasets, each named `<entry type>__<component type>` and annotated
+with its container:
+
+| Entry type | Component type | Units | Container |
+|---|---|---|---|
+| `ActivePowerVariable` | `ThermalStandard` | SU, `ActivePower` | `variables` |
+| `ProductionCostExpression` | `ThermalStandard` | NU, `Money` | `expressions` |
+| `VoltageMagnitude` | `ACBus` | CU, `Voltage` | `aux_variables` |
+| `NodalBalanceConstraint` | `ACBus` | SU, `CostPerEnergy` | `duals` |
+| `ActivePowerTimeSeriesParameter` | `PowerLoad` | SU, `ActivePower` | `parameters` |
+
+and the table `optimizer_stats` (`execution` i64, `objective` f64, one row per execution).
+The settings hold `base_power = FIXTURE_BASE_POWER` and `network_resolution = "nodal"`.
+Component labels are sorted names.
+`with_bounds = true` adds the `FlowRateConstraint` duals `FlowRateConstraint__Line__lb`
+(qualifiers `bound = lower`) and `FlowRateConstraint__Line__ub` (`bound = upper`) on `Line`,
+both SU `CostPerEnergy`.
+`with_subsets = true` adds `PowerAboveMinimumVariable__ThermalStandard__north` and
+`PowerAboveMinimumVariable__ThermalStandard__south` (SU `ActivePower`, no qualifiers) on the
+`ThermalStandard` subset axes `north` and `south` that `_fixture_subset_labels` gives; the
+last `ThermalStandard` label is in neither.
 
 `model_type = "decision"`: axes `[execution, component, horizon]`, or `[execution,
 component]` when `horizon == 1`. Execution `e` starts at `2024-01-01 + (e - 1) *
@@ -92,18 +183,23 @@ time steps of one hour, and `executions` is ignored.
 Cell values: `10000e + 100c + h + offset`. `e` is the execution (1-based), `c` the position
 of the label, `h` the horizon or time step (1-based). The offset is 0.0 for
 `ActivePowerVariable`, 0.25 for `ProductionCostExpression`, 0.5 for `VoltageMagnitude`,
-0.75 for `ActivePowerTimeSeriesParameter`, 0.875 for `NodalBalanceConstraint`. The system must hold at least one `PowerLoad`.
+0.75 for `ActivePowerTimeSeriesParameter`, 0.875 for `NodalBalanceConstraint`, 0.0625
+for `FlowRateConstraint`, 0.125 for `PowerAboveMinimumVariable`, and 0.0 for
+`PhaseShifterAngle`. The `lb` dual holds the negated values of the `ub` dual, and the `south`
+dataset the negated values of the `north` one; `c` counts within the subset.
+The system must hold at least one `PowerLoad`.
 For emulation `e` is 1. Table values: `execution = 1:executions`, `objective = 1000.0 * e`.
 
-`settings` is merged into the settings of each model after `base_power`.
-`with_phase_shifter_angle = true` adds a `PhaseShifterAngle` dataset (NU, `Angle`) on the
-`ACBus` axis. `with_post_contingency = true` adds a `PostContingencyFlowRateConstraint` dual
-dataset (SU, `CostPerEnergy`, offset 0.9375) on the `ACBus` axis. `attachments` is declared in each model; the writer writes each one as an
-empty group.
+`settings` is merged into the settings of each model after `base_power` and
+`network_resolution`.
+`with_phase_shifter_angle = true` adds a `PhaseShifterAngle` dataset (NU, `Angle`, container
+`variables`) on the `ACBus` axis. `attachments` is declared in each model; the writer writes
+each one as an empty group.
 
-`with_base_power = false` leaves `base_power` out of the settings. `with_network_resolution = false` leaves `network_resolution` out. `nan_execution = e` writes every
-execution but `e` and leaves the document RUNNING, so execution `e` reads back as the HDF5
-fill value (`NaN`).
+`with_base_power = false` leaves `base_power` out of the settings.
+`with_network_resolution = false` leaves `network_resolution` out. `nan_execution = e` writes
+every execution but `e` and leaves the document RUNNING, so execution `e` reads back as the
+HDF5 fill value (`NaN`).
 
 `status` is `:success`, `:failed`, or `:running`. `:running` leaves the document as the
 writer first wrote it.
@@ -122,8 +218,9 @@ function write_synthetic_outputs(
     nan_execution::Int = 0,
     settings::Dict{String, Any} = Dict{String, Any}(),
     with_phase_shifter_angle::Bool = false,
-    with_post_contingency::Bool = false,
     attachments::Vector{IS.OutputAttachment} = IS.OutputAttachment[],
+    with_bounds::Bool = false,
+    with_subsets::Bool = false,
 )
     start = FIXTURE_START
     hour = Dates.Hour(1)
@@ -134,14 +231,18 @@ function write_synthetic_outputs(
     if !is_decision
         n_exec = 1
     end
-    thermal = _fixture_labels(sys, PSY.ThermalStandard)
-    buses = _fixture_labels(sys, PSY.ACBus)
-    loads = _fixture_labels(sys, PSY.PowerLoad)
-    thermal_axis =
-        IS.ComponentAxis([IS.ComponentAxisColumn("ThermalStandard", true)], length(thermal))
-    bus_axis = IS.ComponentAxis([IS.ComponentAxisColumn("ACBus", true)], length(buses))
-    load_axis =
-        IS.ComponentAxis([IS.ComponentAxisColumn("PowerLoad", true)], length(loads))
+    datasets = _fixture_datasets(with_bounds, with_subsets, with_phase_shifter_angle)
+    axis_keys = unique(d.axis_key for d in datasets)
+    labels = Dict(
+        (C, subset) => _fixture_subset_labels(_fixture_labels(sys, C), subset) for
+        (C, subset) in axis_keys
+    )
+    component_axes = Dict(
+        (C, subset) => IS.ComponentAxis(
+            [IS.ComponentAxisColumn(string(nameof(C)))],
+            length(labels[(C, subset)]), subset,
+        ) for (C, subset) in axis_keys
+    )
     lead = IS.OutputAxis[]
     if is_decision
         push!(lead, IS.ExecutionAxis(start, interval_steps * hour, executions))
@@ -152,37 +253,6 @@ function write_synthetic_outputs(
     if is_decision && horizon > 1
         push!(tail, IS.HorizonAxis(hour, horizon))
     end
-    key_types = [
-        (
-            OutputsFixtureKeys.ActivePowerVariable,
-            PSY.ThermalStandard,
-            thermal_axis,
-            thermal,
-        ),
-        (
-            OutputsFixtureKeys.ProductionCostExpression,
-            PSY.ThermalStandard,
-            thermal_axis,
-            thermal,
-        ),
-        (OutputsFixtureKeys.VoltageMagnitude, PSY.ACBus, bus_axis, buses),
-        (OutputsFixtureKeys.NodalBalanceConstraint, PSY.ACBus, bus_axis, buses),
-        (
-            OutputsFixtureKeys.ActivePowerTimeSeriesParameter,
-            PSY.PowerLoad,
-            load_axis,
-            loads,
-        ),
-    ]
-    if with_phase_shifter_angle
-        push!(key_types, (OutputsFixtureKeys.PhaseShifterAngle, PSY.ACBus, bus_axis, buses))
-    end
-    if with_post_contingency
-        push!(
-            key_types,
-            (OutputsFixtureKeys.PostContingencyFlowRateConstraint, PSY.ACBus, bus_axis, buses),
-        )
-    end
     table = IS.OutputTable(
         "optimizer_stats", n_exec,
         [IS.OutputColumn("execution", "i64"), IS.OutputColumn("objective", "f64")],
@@ -190,18 +260,11 @@ function write_synthetic_outputs(
     doc_models = IS.OutputsModel[]
     axis_data = Dict{Tuple{String, String}, IS.AxisData}()
     for name in models
-        datasets = IS.OutputDataset[]
-        for (T, C, caxis, _) in key_types
-            push!(
-                datasets,
-                IOM._dataset_descriptor(
-                    T,
-                    string(nameof(C)),
-                    "",
-                    IS.OutputAxis[lead..., caxis, tail...],
-                ),
-            )
-        end
+        descriptors = IS.OutputDataset[
+            _fixture_descriptor(
+                d, IS.OutputAxis[lead..., component_axes[d.axis_key], tail...],
+            ) for d in datasets
+        ]
         model_settings = Dict{String, Any}()
         if with_base_power
             model_settings["base_power"] = FIXTURE_BASE_POWER
@@ -217,34 +280,32 @@ function write_synthetic_outputs(
                 supports_realized_values_post_calculation = false,
                 settings = model_settings,
                 attachments = attachments,
-                axes = IS.OutputAxis[lead..., thermal_axis, bus_axis, load_axis, tail...],
-                datasets = datasets, tables = [table],
+                axes = IS.OutputAxis[
+                    lead...,
+                    (component_axes[k] for k in axis_keys)...,
+                    tail...,
+                ],
+                datasets = descriptors, tables = [table],
             ),
         )
-        axis_data[(name, IS.axis_name(thermal_axis))] =
-            _fixture_axis_data(sys, PSY.ThermalStandard, thermal)
-        axis_data[(name, IS.axis_name(bus_axis))] =
-            _fixture_axis_data(sys, PSY.ACBus, buses)
-        axis_data[(name, IS.axis_name(load_axis))] =
-            _fixture_axis_data(sys, PSY.PowerLoad, loads)
+        for (C, subset) in axis_keys
+            axis_data[(name, IS.axis_name(component_axes[(C, subset)]))] =
+                _fixture_axis_data(sys, C, labels[(C, subset)])
+        end
     end
     producer = IS.ProducerInfo("PowerOperationsModels", "0.1.0", "julia $VERSION")
     doc = IS.OutputsDocument("single", producer, Dict(uuid => bundle), doc_models)
     w = IS.open_outputs_writer(dir, doc; axis_data = axis_data)
     for name in models
-        for (T, C, _, labels) in key_types
-            vname = string(nameof(T))
-            key = (vname, string(nameof(C)), "")
-            n = length(labels)
+        for d in datasets
+            value = (e, c, h) -> d.sign * _fixture_value(d.entry_type, e, c, h)
+            n = length(labels[d.axis_key])
             if is_decision && horizon > 1
-                vals = [
-                    _fixture_value(vname, e, c, h) for h in 1:horizon, c in 1:n,
-                    e in 1:executions
-                ]
+                vals = [value(e, c, h) for h in 1:horizon, c in 1:n, e in 1:executions]
             elseif is_decision
-                vals = [_fixture_value(vname, e, c, 1) for c in 1:n, e in 1:executions]
+                vals = [value(e, c, 1) for c in 1:n, e in 1:executions]
             else
-                vals = [_fixture_value(vname, 1, c, t) for c in 1:n, t in 1:horizon]
+                vals = [value(1, c, t) for c in 1:n, t in 1:horizon]
             end
             if nan_execution > 0
                 is_decision || throw(
@@ -252,11 +313,11 @@ function write_synthetic_outputs(
                 )
                 for e in 1:executions
                     if e != nan_execution
-                        IS.write_execution!(w, name, key, _execution_slice(vals, e), e)
+                        IS.write_execution!(w, name, d.name, _execution_slice(vals, e), e)
                     end
                 end
             else
-                IS.write_values!(w, name, key, vals)
+                IS.write_values!(w, name, d.name, vals)
             end
         end
         IS.write_table!(
@@ -298,4 +359,152 @@ function write_status!(w::IS.OutputsWriter, ::Val{:running})
     flush(w)
     close(w.file)
     return
+end
+
+# A copy of `sys` with the entities that the multi-axis fixtures name: the reserve `Reg_Up`,
+# the areas `area1` and `area2`, the three-winding transformer `T1`, and a forced outage on
+# each of the first two lines by name.
+function multi_axis_system(sys::PSY.System)
+    sys = deepcopy(sys)
+    PSY.add_component!(
+        sys,
+        PSY.OnlineReserve{PSY.ReserveUp}(;
+            name = "Reg_Up",
+            available = true,
+            time_frame = 10.0,
+        ),
+    )
+    for name in ("area1", "area2")
+        PSY.add_component!(sys, PSY.Area(name))
+    end
+    buses = sort!(collect(PSY.get_components(PSY.ACBus, sys)); by = PSY.get_name)
+    star = PSY.ACBus(nothing)
+    PSY.set_name!(star, "star")
+    PSY.set_number!(star, 99)
+    PSY.set_bustype!(star, PSY.ACBusTypes.PQ)
+    PSY.add_component!(sys, star)
+    circuits = map(buses[1:3]) do bus
+        arc = PSY.Arc(; from = bus, to = star)
+        PSY.add_component!(sys, arc)
+        return PSY.TransformerCircuit(true, arc, 1.0)
+    end
+    PSY.add_component!(
+        sys, PSY.ThreeWindingTransformer("T1", circuits[1], circuits[2], circuits[3], star),
+    )
+    lines = sort!(collect(PSY.get_components(PSY.Line, sys)); by = PSY.get_name)
+    for line in lines[1:2]
+        PSY.add_supplemental_attribute!(
+            sys, line,
+            PSY.GeometricDistributionForcedOutage(;
+                mean_time_to_recovery = 1.0, outage_transition_probability = 0.1,
+            ),
+        )
+    end
+    return sys
+end
+
+"""
+Return the component axis whose column `j` holds the entities `columns[j]`, and its axis
+data. Every column has the same number of entities; row `i` is `(columns[1][i], ...)`.
+"""
+function multi_axis_component_axis(columns::Vector{<:AbstractVector})
+    n = length(first(columns))
+    axis = IS.ComponentAxis(
+        [IS.ComponentAxisColumn(string(nameof(typeof(first(col))))) for col in columns],
+        n,
+    )
+    ids = Int64[IS.get_id(columns[j][i]) for j in eachindex(columns), i in 1:n]
+    labels = String[IS.output_label(columns[j][i]) for j in eachindex(columns), i in 1:n]
+    return axis, IS.AxisData(ids, labels)
+end
+
+# Cell value of the multi-axis fixture: `rows[k]` is the 1-based row on the `k`-th non-time axis
+# in document order, `e` the execution, `h` the horizon or time step.
+function multi_axis_value(e::Int, rows::Tuple, h::Int)
+    return 10000.0 * e + sum(rows[k] * 10.0^(4 - k) for k in eachindex(rows)) + h
+end
+
+"""
+    write_multi_axis_outputs(dir, sys, axes, axis_data; executions = 2, horizon = 3,
+        interval_steps = 2, model_type = "decision") -> dir
+
+Write an outputs artifact with one model `model` and one dataset
+`MultiAxisVariable__test` (entry type `MultiAxisVariable`, SU `ActivePower`, container
+`variables`). `axes` are the non-time axes of the dataset in document order and `axis_data`
+holds the data of each, by axis name. A decision model has the axes `[execution, axes...,
+horizon]`, an emulation model `[time, axes...]` with `horizon` time steps. The cell at
+execution `e`, rows `(r1, ...)` of `axes`, and step `h` is `multi_axis_value(e, (r1, ...), h)`.
+"""
+function write_multi_axis_outputs(
+    dir::AbstractString,
+    sys::PSY.System,
+    axes::Vector{<:IS.OutputAxis},
+    axis_data::Dict{String, <:IS.AbstractAxisData};
+    executions::Int = 2,
+    horizon::Int = 3,
+    interval_steps::Int = 2,
+    model_type::String = "decision",
+)
+    hour = Dates.Hour(1)
+    uuid = string(PSY.get_system_uuid(sys))
+    bundle = "system-$uuid"
+    is_decision = model_type == "decision"
+    n_exec = is_decision ? executions : 1
+    lead = IS.OutputAxis[IS.TimeAxis(FIXTURE_START, hour, horizon)]
+    tail = IS.OutputAxis[]
+    if is_decision
+        lead = IS.OutputAxis[IS.ExecutionAxis(
+            FIXTURE_START,
+            interval_steps * hour,
+            executions,
+        )]
+        tail = IS.OutputAxis[IS.HorizonAxis(hour, horizon)]
+    end
+    all_axes = IS.OutputAxis[lead..., axes..., tail...]
+    dataset = IS.dataset_descriptor(
+        "MultiAxisVariable__test", "MultiAxisVariable", all_axes;
+        quantity_kind = "ActivePower", unit_system = IS.SU,
+        annotations = Dict("container" => "variables"),
+    )
+    model = IS.OutputsModel(;
+        name = "model", model_type = model_type, source_data_uuid = uuid,
+        supports_realized_values_post_calculation = false,
+        settings = Dict{String, Any}(
+            "base_power" => FIXTURE_BASE_POWER,
+            "network_resolution" => "nodal",
+        ),
+        axes = all_axes, datasets = [dataset],
+        tables = [
+            IS.OutputTable(
+                "optimizer_stats", n_exec,
+                [IS.OutputColumn("execution", "i64"), IS.OutputColumn("objective", "f64")],
+            ),
+        ],
+    )
+    producer = IS.ProducerInfo("PowerOperationsModels", "0.1.0", "julia $VERSION")
+    doc = IS.OutputsDocument("single", producer, Dict(uuid => bundle), [model])
+    keyed = Dict{Tuple{String, String}, IS.AbstractAxisData}(
+        ("model", name) => data for (name, data) in axis_data
+    )
+    w = IS.open_outputs_writer(dir, doc; axis_data = keyed)
+    # The array has the dimensions of the document axes in reverse; `Tuple(idx)` reversed
+    # is the document-order index.
+    dims = reverse([IS.axis_length(axis) for axis in all_axes])
+    vals = map(CartesianIndices(Tuple(dims))) do idx
+        doc_index = reverse(Tuple(idx))
+        if is_decision
+            return multi_axis_value(
+                doc_index[1], doc_index[2:(end - 1)], doc_index[end],
+            )
+        end
+        return multi_axis_value(1, doc_index[2:end], doc_index[1])
+    end
+    IS.write_values!(w, "model", "MultiAxisVariable__test", vals)
+    IS.write_table!(
+        w, "model", "optimizer_stats",
+        (execution = collect(1:n_exec), objective = [1000.0 * e for e in 1:n_exec]),
+    )
+    PSY.to_file(sys, joinpath(dir, bundle))
+    IS.finalize!(w; status = IS.Simulation.RunStatus.SUCCESSFULLY_FINALIZED)
+    return dir
 end

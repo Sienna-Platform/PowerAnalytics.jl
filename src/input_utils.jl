@@ -13,40 +13,85 @@ An output variable named by its entry-type name rather than by the type itself.
 
 PowerAnalytics reads outputs produced by packages it does not depend on — the power
 variables live in PowerOperationsModels — so those entries are named, not typed. Give the
-bare entry name, e.g. `VariableName("ActivePowerVariable")`; the component type is appended
-at read time to form the encoded key the outputs store uses.
+entry-type name, e.g. `VariableName("ActivePowerVariable")`. A read for a component selects
+the dataset of that entry type whose component columns are the component's type and whose
+qualifiers equal `qualifiers`, e.g. `Dict("bound" => "upper")`. [`read_key_wide`](@ref)
+takes the dataset name instead, e.g. `VariableName("ActivePowerVariable__ThermalStandard")`.
+`qualifiers` is a keyword argument that defaults to none. A read throws `ArgumentError` when
+the dataset's `container` annotation is not `"variables"`.
 
 See also: [`AuxVariableName`](@ref)
 """
 struct VariableName <: AbstractNamedKey
     name::String
+    qualifiers::Dict{String, String}
+end
+
+function VariableName(
+    name::AbstractString;
+    qualifiers::AbstractDict = Dict{String, String}(),
+)
+    return VariableName(String(name), Dict{String, String}(qualifiers))
 end
 
 """
 An output auxiliary variable named by its entry-type name rather than by the type itself.
+Pass `qualifiers`, e.g. `Dict("power" => "reactive")`, to select the dataset whose
+qualifiers equal them. A read throws `ArgumentError` when the dataset's `container`
+annotation is not `"aux_variables"`.
 
 See also: [`VariableName`](@ref)
 """
 struct AuxVariableName <: AbstractNamedKey
     name::String
+    qualifiers::Dict{String, String}
+end
+
+function AuxVariableName(
+    name::AbstractString;
+    qualifiers::AbstractDict = Dict{String, String}(),
+)
+    return AuxVariableName(String(name), Dict{String, String}(qualifiers))
 end
 
 """
 An output parameter named by its entry-type name rather than by the type itself.
+Pass `qualifiers`, e.g. `Dict("power" => "reactive")`, to select the dataset whose
+qualifiers equal them. A read throws `ArgumentError` when the dataset's `container`
+annotation is not `"parameters"`.
 
 See also: [`VariableName`](@ref)
 """
 struct ParameterName <: AbstractNamedKey
     name::String
+    qualifiers::Dict{String, String}
+end
+
+function ParameterName(
+    name::AbstractString;
+    qualifiers::AbstractDict = Dict{String, String}(),
+)
+    return ParameterName(String(name), Dict{String, String}(qualifiers))
 end
 
 """
 An output expression named by its entry-type name rather than by the type itself.
+Pass `qualifiers`, e.g. `Dict("power" => "reactive")`, to select the dataset whose
+qualifiers equal them. A read throws `ArgumentError` when the dataset's `container`
+annotation is not `"expressions"`.
 
 See also: [`VariableName`](@ref)
 """
 struct ExpressionName <: AbstractNamedKey
     name::String
+    qualifiers::Dict{String, String}
+end
+
+function ExpressionName(
+    name::AbstractString;
+    qualifiers::AbstractDict = Dict{String, String}(),
+)
+    return ExpressionName(String(name), Dict{String, String}(qualifiers))
 end
 
 """
@@ -54,15 +99,40 @@ The dual of an output constraint, named by its entry-type name rather than by th
 
 The dual is read in natural units: a dual of a power constraint is in USD/MWh. A model stores
 it in the system base, as USD per per-unit-hour, so the reader divides it by the base power of
-the model. A dual keeps the sign the solver gave it.
+the model. A dual keeps the sign the solver gave it. A dual of a bounded constraint has one
+dataset per bound, so pass `qualifiers`, e.g.
+`DualName("RangeConstraint"; qualifiers = Dict("bound" => "upper"))`, to select one. A read
+throws `ArgumentError` when the dataset's `container` annotation is not `"duals"`.
 
 See also: [`VariableName`](@ref)
 """
 struct DualName <: AbstractNamedKey
     name::String
+    qualifiers::Dict{String, String}
+end
+
+function DualName(name::AbstractString; qualifiers::AbstractDict = Dict{String, String}())
+    return DualName(String(name), Dict{String, String}(qualifiers))
 end
 
 get_name(key::AbstractNamedKey) = key.name
+get_qualifiers(key::AbstractNamedKey) = key.qualifiers
+
+# The `qualifiers` field is a `Dict`, which the default `==` of a struct compares by identity.
+function Base.:(==)(a::T, b::T) where {T <: AbstractNamedKey}
+    return get_name(a) == get_name(b) && get_qualifiers(a) == get_qualifiers(b)
+end
+
+function Base.hash(key::AbstractNamedKey, h::UInt)
+    return hash(get_qualifiers(key), hash(get_name(key), hash(typeof(key), h)))
+end
+
+# The `container` annotation of the datasets each key kind reads.
+_container_name(::Type{VariableName}) = "variables"
+_container_name(::Type{AuxVariableName}) = "aux_variables"
+_container_name(::Type{ParameterName}) = "parameters"
+_container_name(::Type{ExpressionName}) = "expressions"
+_container_name(::Type{DualName}) = "duals"
 
 "Pull `comp`'s column out of a wide output frame, erroring with context when it is absent."
 function _select_component_column(df::DataFrame, comp::Component, entry)
@@ -91,16 +161,22 @@ function read_component_output(
     start_time::Union{Nothing, DateTime} = nothing,
     len::Union{Int, Nothing} = nothing,
 )
-    df = _entry_frame(outputs, entry, typeof(comp), start_time, len)
+    df = _entry_frame(outputs, entry, comp, start_time, len)
     return _select_component_column(df, comp, entry)
 end
 
 """
-Fetch one component's column from a `PSY.System`-keyed entry.
+Fetch one column of a system-wide entry, such as the system balance slacks, whose rows are
+the model's balance regions.
 
-The model's index set decides the columns — reference buses under the bus-balance network
-models, `PSY.Area` under the area ones — so `comp` must be one of them. A `System`-keyed
-entry carries one column per index member, not a single system-wide column.
+Under `CopperPlateNetworkModel` and `PTDFNetworkModel` the entry has one row per
+subnetwork, on the `subnetworks` aggregate axis, and the members of a row are the buses of
+its subnetwork. `comp` is then the `PSY.ACBus` that is the reference bus of a subnetwork,
+and the column, named by the bus, holds its subnetwork's row. Under the area-balance network
+models the entry is on a `PSY.Area` component axis, and `comp` is a `PSY.Area`.
+
+Throw `NoOutputError` when no subnetwork row holds the bus `comp`, when the bus is not the
+reference bus of the row that holds it, or when `comp` is neither a bus nor an area.
 """
 function read_system_indexed_output(
     outputs::IS.Outputs,
@@ -109,8 +185,84 @@ function read_system_indexed_output(
     start_time::Union{Nothing, DateTime} = nothing,
     len::Union{Int, Nothing} = nothing,
 )
-    df = _entry_frame(outputs, entry, PSY.System, start_time, len)
-    return _select_component_column(df, comp, entry)
+    return _system_indexed_column(outputs, entry, comp, start_time, len)
+end
+
+function _system_indexed_column(
+    o::LoadedOutputs,
+    entry::AbstractNamedKey,
+    area::PSY.Area,
+    start_time,
+    len,
+)
+    df = _entry_frame(o, entry, area, start_time, len)
+    return _select_component_column(df, area, entry)
+end
+
+function _system_indexed_column(
+    o::LoadedOutputs,
+    entry::AbstractNamedKey,
+    bus::PSY.ACBus,
+    start_time,
+    len,
+)
+    rows = _read_aggregate_rows(o, entry, SUBNETWORKS_AXIS, start_time, len)
+    label = _subnetwork_row(o, entry, bus, rows)
+    df = rows.frame[:, [DATETIME_COL, label]]
+    DataFrames.rename!(df, label => get_name(bus))
+    return df
+end
+
+function _system_indexed_column(::IS.Outputs, entry, comp::Component, start_time, len)
+    throw(
+        NoOutputError(
+            "$(get_name(entry)) has one row per subnetwork, selected by its reference " *
+            "ACBus, or one row per Area, not a row for $(nameof(typeof(comp))) " *
+            get_name(comp),
+        ),
+    )
+end
+
+# The label of the subnetwork row of `rows` whose reference bus is `bus`. A subnetwork row is
+# labeled with the number of its reference bus.
+function _subnetwork_row(
+    o::LoadedOutputs,
+    entry::AbstractNamedKey,
+    bus::PSY.ACBus,
+    rows::NamedTuple,
+)
+    id = IS.get_id(bus)
+    holding = sort!([label for (label, ids) in rows.members if id in ids])
+    bus_text = "ACBus $(get_name(bus)) (number $(PSY.get_number(bus)), id $id)"
+    if isempty(holding)
+        throw(
+            NoOutputError(
+                "model $(get_model_name(o)): no subnetwork row of entry type " *
+                "$(get_name(entry)) holds $bus_text. The rows are " *
+                join(sort!(collect(keys(rows.members))), ", "),
+            ),
+        )
+    end
+    if length(holding) > 1
+        throw(
+            ArgumentError(
+                "model $(get_model_name(o)): $bus_text is a member of the subnetwork rows " *
+                join(("$l (dataset $(rows.datasets[l]))" for l in holding), ", ") *
+                " of entry type $(get_name(entry))",
+            ),
+        )
+    end
+    label = only(holding)
+    if label != string(PSY.get_number(bus))
+        throw(
+            NoOutputError(
+                "model $(get_model_name(o)): $bus_text is in the subnetwork row $label " *
+                "of dataset $(rows.datasets[label]), whose reference bus is bus number " *
+                "$label. Select the reference bus of each subnetwork.",
+            ),
+        )
+    end
+    return label
 end
 
 # WIDE READ OF A LoadedOutputs
@@ -121,33 +273,367 @@ function _entry_frame(
     start_time,
     len,
 ) where {T}
-    name = get_name(entry) * COMPONENT_NAME_DELIMITER * string(nameof(T))
-    return _wide_frame(o, _find_dataset(o, name), start_time, len)
+    d = _select_dataset(o, entry, [string(nameof(T))])
+    return _wide_frame(o, d, start_time, len)
+end
+
+function _entry_frame(
+    o::LoadedOutputs,
+    entry::AbstractNamedKey,
+    comp::Component,
+    start_time,
+    len,
+)
+    d = _select_dataset(o, entry, [string(nameof(typeof(comp)))], comp)
+    return _wide_frame(o, d, start_time, len)
 end
 
 function _find_dataset(o::LoadedOutputs, name::AbstractString)
     datasets = IS.get_datasets(get_model(o))
-    i = findfirst(d -> IS.dataset_name(d) == name, datasets)
+    i = findfirst(d -> IS.get_name(d) == name, datasets)
     if isnothing(i)
         throw(NoOutputError("model $(get_model_name(o)) has no dataset $name"))
     end
     return datasets[i]
 end
 
-_find_dataset(o::LoadedOutputs, key::AbstractNamedKey) = _find_dataset(o, get_name(key))
+function _find_dataset(o::LoadedOutputs, key::AbstractNamedKey)
+    d = _find_dataset(o, get_name(key))
+    _check_container(o, d, key)
+    _check_qualifiers(o, d, key)
+    return d
+end
 
-function _labels(o::LoadedOutputs, d, axis::IS.ComponentAxis)
-    data = IS.read_axis_data(get_reader(o), get_model_name(o), IS.axis_name(axis))
-    labels = IS.get_labels(data)
-    if size(labels, 1) != 1
+# The name selects the dataset, so a key without qualifiers needs no check.
+function _check_qualifiers(o::LoadedOutputs, d::IS.OutputDataset, key::AbstractNamedKey)
+    qualifiers = get_qualifiers(key)
+    if isempty(qualifiers) || qualifiers == IS.get_qualifiers(d)
+        return
+    end
+    throw(
+        ArgumentError(
+            "model $(get_model_name(o)): dataset $(IS.get_name(d)) has qualifiers " *
+            "$(_qualifier_text(IS.get_qualifiers(d))), and the key gives " *
+            _qualifier_text(qualifiers),
+        ),
+    )
+end
+
+# A dataset without a `container` annotation, such as a power-flow output, reads with any
+# key kind.
+function _check_container(o::LoadedOutputs, d::IS.OutputDataset, key::AbstractNamedKey)
+    annotations = IS.get_annotations(d)
+    if !haskey(annotations, "container")
+        return
+    end
+    container = annotations["container"]
+    expected = _container_name(typeof(key))
+    if container != expected
         throw(
             ArgumentError(
-                "model $(get_model_name(o)): dataset $(IS.dataset_name(d)) has " *
-                "$(size(labels, 1)) columns per component, the wide read shows one",
+                "model $(get_model_name(o)): dataset $(IS.get_name(d)) is in container " *
+                "$container, and a $(nameof(typeof(key))) reads container $expected",
             ),
         )
     end
-    return vec(labels)
+    return
+end
+
+_qualifier_text(qualifiers::AbstractDict) =
+    "{" * join(("$k = $v" for (k, v) in sort!(collect(qualifiers))), ", ") * "}"
+
+_column_types_text(types::Vector{Vector{String}}) =
+    join(("[" * join(t, ", ") * "]" for t in types), ", ")
+
+function _dataset_text(model::IS.OutputsModel, d::IS.OutputDataset)
+    return "$(IS.get_name(d)) (qualifiers $(_qualifier_text(IS.get_qualifiers(d))), " *
+           "component columns $(_column_types_text(IS.component_column_types(model, d))))"
+end
+
+function _datasets_text(model::IS.OutputsModel, datasets::Vector{IS.OutputDataset})
+    return join((_dataset_text(model, d) for d in datasets), "; ")
+end
+
+# The datasets of `model` with the entry type of `key`, and those of them whose qualifiers
+# equal those of `key` and whose one component axis has the columns `column_types`.
+function _matching_datasets(
+    model::IS.OutputsModel,
+    key::AbstractNamedKey,
+    column_types::Vector{String},
+)
+    entry_type = get_name(key)
+    candidates = filter(d -> IS.get_entry_type(d) == entry_type, IS.get_datasets(model))
+    matches = filter(
+        d ->
+            IS.get_qualifiers(d) == get_qualifiers(key) &&
+                IS.component_column_types(model, d) == [column_types],
+        candidates,
+    )
+    return candidates, matches
+end
+
+function _wanted_text(key::AbstractNamedKey, column_types::Vector{String})
+    return "qualifiers $(_qualifier_text(get_qualifiers(key))) and component columns " *
+           _column_types_text([column_types])
+end
+
+function _candidates_text(
+    model::IS.OutputsModel,
+    entry_type::String,
+    candidates::Vector{IS.OutputDataset},
+)
+    if isempty(candidates)
+        return "The model has no dataset of entry type $entry_type."
+    end
+    return "The datasets of entry type $entry_type: $(_datasets_text(model, candidates))."
+end
+
+# The one dataset of `matches`, after the container check.
+function _only_dataset(
+    o::LoadedOutputs,
+    model::IS.OutputsModel,
+    key::AbstractNamedKey,
+    column_types::Vector{String},
+    candidates::Vector{IS.OutputDataset},
+    matches::Vector{IS.OutputDataset},
+)
+    entry_type = get_name(key)
+    if isempty(matches)
+        throw(
+            NoOutputError(
+                "model $(get_model_name(o)): no dataset of entry type $entry_type has " *
+                "$(_wanted_text(key, column_types)). " *
+                _candidates_text(model, entry_type, candidates),
+            ),
+        )
+    end
+    if length(matches) > 1
+        throw(
+            ArgumentError(
+                "model $(get_model_name(o)): $(length(matches)) datasets of entry type " *
+                "$entry_type have $(_wanted_text(key, column_types)): " *
+                "$(_datasets_text(model, matches)). " *
+                "Read one by its name with `read_key_wide`.",
+            ),
+        )
+    end
+    d = only(matches)
+    _check_container(o, d, key)
+    return d
+end
+
+"""
+Return the dataset of `o` whose entry type is the name of `key`, whose qualifiers equal those
+of `key`, and whose one component axis has the columns `column_types`. Throw `NoOutputError`
+when no dataset matches and `ArgumentError` when several do; both list the candidates. Throw
+`ArgumentError` when the dataset's `container` annotation does not match the kind of `key`.
+"""
+function _select_dataset(
+    o::LoadedOutputs,
+    key::AbstractNamedKey,
+    column_types::Vector{String},
+)
+    model = get_model(o)
+    candidates, matches = _matching_datasets(model, key, column_types)
+    return _only_dataset(o, model, key, column_types, candidates, matches)
+end
+
+"""
+Return the dataset of `o` that holds `comp`, selected as by
+`_select_dataset(o, key, column_types)`. When several datasets match, keep those whose
+component axis holds the id of `comp`: datasets of one entry type can split the components
+of one type over subset axes. Datasets that share an axis signature hold disjoint rows;
+matching ignores label, aggregate, and time axes, so two matches can both hold `comp`, and
+then the read throws `ArgumentError` listing the datasets. Throw `NoOutputError` when none of
+them holds `comp`.
+"""
+function _select_dataset(
+    o::LoadedOutputs,
+    key::AbstractNamedKey,
+    column_types::Vector{String},
+    comp::Component,
+)
+    model = get_model(o)
+    candidates, matches = _matching_datasets(model, key, column_types)
+    if length(matches) > 1
+        id = IS.get_id(comp)
+        matches = filter(d -> id in _axis_ids(o, _component_axis_name(model, d)), matches)
+        if isempty(matches)
+            entry_type = get_name(key)
+            throw(
+                NoOutputError(
+                    "model $(get_model_name(o)): no dataset of entry type $entry_type " *
+                    "with $(_wanted_text(key, column_types)) holds " *
+                    "$(nameof(typeof(comp))) $(get_name(comp)) (id $id). " *
+                    _candidates_text(model, entry_type, candidates),
+                ),
+            )
+        end
+    end
+    return _only_dataset(o, model, key, column_types, candidates, matches)
+end
+
+# The name of the one component axis of `d`.
+function _component_axis_name(model::IS.OutputsModel, d::IS.OutputDataset)
+    names = String[]
+    for axis in IS.get_dataset_axes(model, d)
+        _push_component_axis_name!(names, axis)
+    end
+    return only(names)
+end
+
+_push_component_axis_name!(::Vector{String}, ::IS.OutputAxis) = nothing
+
+function _push_component_axis_name!(names::Vector{String}, axis::IS.ComponentAxis)
+    push!(names, IS.axis_name(axis))
+    return
+end
+
+# The ids of the entities of the component axis `name`, read once per `o`.
+function _axis_ids(o::LoadedOutputs, name::String)
+    return get!(_get_axis_ids(o), name) do
+        data = IS.read_axis_data(get_reader(o), get_model_name(o), name)
+        return Set{Int64}(IS.get_ids(data))
+    end
+end
+
+# AGGREGATE ROWS
+"Aggregate axis of the rows of a `System`-keyed entry: one row per subnetwork."
+const SUBNETWORKS_AXIS = "subnetworks"
+"Aggregate axis of the parallel groups and series-chain constraint rows of branch entries."
+const BRANCH_AGGREGATES_AXIS = "branch_aggregates"
+
+# `true` when the rows of `d` are on the aggregate axis `aggregate` alone: `d` has no component
+# axis and one aggregate axis, whose name without its subset is `aggregate`.
+function _has_aggregate_rows(model::IS.OutputsModel, d::IS.OutputDataset, aggregate::String)
+    if !isempty(IS.component_column_types(model, d))
+        return false
+    end
+    if length(_aggregate_axis_names(model, d)) != 1
+        return false
+    end
+    return ("aggregate:" * aggregate) in IS.axis_signature(model, d)
+end
+
+# The datasets of `model` with the entry type of `key`, and those of them whose qualifiers
+# equal those of `key` and whose rows are on the aggregate axis `aggregate`.
+function _matching_aggregate_datasets(
+    model::IS.OutputsModel,
+    key::AbstractNamedKey,
+    aggregate::String,
+)
+    entry_type = get_name(key)
+    candidates = filter(d -> IS.get_entry_type(d) == entry_type, IS.get_datasets(model))
+    matches = filter(
+        d ->
+            IS.get_qualifiers(d) == get_qualifiers(key) &&
+                _has_aggregate_rows(model, d, aggregate),
+        candidates,
+    )
+    return candidates, matches
+end
+
+_push_aggregate_axis_name!(::Vector{String}, ::IS.OutputAxis) = nothing
+
+function _push_aggregate_axis_name!(names::Vector{String}, axis::IS.AggregateAxis)
+    push!(names, IS.axis_name(axis))
+    return
+end
+
+# The names of the aggregate axes of `d`, with their subsets.
+function _aggregate_axis_names(model::IS.OutputsModel, d::IS.OutputDataset)
+    names = String[]
+    for axis in IS.get_dataset_axes(model, d)
+        _push_aggregate_axis_name!(names, axis)
+    end
+    return names
+end
+
+_aggregate_axis_name(model::IS.OutputsModel, d::IS.OutputDataset) =
+    only(_aggregate_axis_names(model, d))
+
+"""
+Return the rows that the datasets of `o` with the entry type and qualifiers of `key` hold on
+the aggregate axis `aggregate`, as a named tuple:
+
+  - `frame`: `$DATETIME_COL` and one column per row, named by its row label, in natural units;
+  - `members`: the ids of the members of each row, by row label;
+  - `datasets`: the name of the dataset that holds each row, by row label.
+
+The datasets of one entry type can split the rows of one aggregate axis over subset axes,
+such as the parallel groups that each concrete branch type writes; the read joins them.
+A row label names its row and is never parsed. Throw `NoOutputError` when no dataset
+matches. Throw `ArgumentError` when two datasets hold a row with the same label, or when a
+dataset's `container` annotation does not match the kind of `key`.
+"""
+function _read_aggregate_rows(
+    o::LoadedOutputs,
+    key::AbstractNamedKey,
+    aggregate::String,
+    start_time,
+    len,
+)
+    model = get_model(o)
+    entry_type = get_name(key)
+    candidates, matches = _matching_aggregate_datasets(model, key, aggregate)
+    if isempty(matches)
+        throw(
+            NoOutputError(
+                "model $(get_model_name(o)): no dataset of entry type $entry_type has " *
+                "qualifiers $(_qualifier_text(get_qualifiers(key))) and rows on the " *
+                "aggregate axis $aggregate. " *
+                _candidates_text(model, entry_type, candidates),
+            ),
+        )
+    end
+    members = Dict{String, Vector{Int64}}()
+    datasets = Dict{String, String}()
+    frames = DataFrame[]
+    for d in matches
+        _check_container(o, d, key)
+        data = IS.read_axis_data(
+            get_reader(o), get_model_name(o), _aggregate_axis_name(model, d),
+        )
+        for (row, label) in enumerate(IS.get_labels(data))
+            if haskey(members, label)
+                throw(
+                    ArgumentError(
+                        "model $(get_model_name(o)): datasets $(datasets[label]) and " *
+                        "$(IS.get_name(d)) of entry type $entry_type both hold an " *
+                        "aggregate row labeled $label",
+                    ),
+                )
+            end
+            members[label] = collect(IS.get_member_ids(data, row))
+            datasets[label] = IS.get_name(d)
+        end
+        push!(frames, _wide_frame(o, d, start_time, len))
+    end
+    return (frame = hcat_timed_dfs(frames...), members = members, datasets = datasets)
+end
+
+# The name of each row of a non-time axis. A component row joins the labels of its columns
+# with `__`; a label row is its label; an aggregate row is its row label.
+function _labels(o::LoadedOutputs, axis::IS.ComponentAxis)
+    data = IS.read_axis_data(get_reader(o), get_model_name(o), IS.axis_name(axis))
+    labels = IS.get_labels(data)
+    return String[join(view(labels, :, i), "__") for i in axes(labels, 2)]
+end
+
+function _labels(o::LoadedOutputs, axis::IS.AggregateAxis)
+    data = IS.read_axis_data(get_reader(o), get_model_name(o), IS.axis_name(axis))
+    return IS.get_labels(data)
+end
+
+_labels(::LoadedOutputs, axis::IS.LabelAxis) = IS.get_labels(axis)
+
+# The names of the columns of the product of the rows of the non-time axes. `rows` is in the
+# order of the array that IS returns, so the first axis varies fastest. A name joins its row
+# names in the order of the dataset axes, which is the reverse.
+_column_names(rows) = rows
+
+function _column_names(first_rows, second_rows)
+    return vec([string(b, "__", a) for a in first_rows, b in second_rows])
 end
 
 # Rows kept from each execution: all steps for one execution, else one interval.
@@ -210,9 +696,7 @@ function _read_executions(o::LoadedOutputs, d::IS.OutputDataset, executions)
     arr, _ = IS.read_dataset(
         get_reader(o),
         get_model_name(o),
-        IS.get_entry_type(d),
-        IS.get_component_type(d);
-        meta = IS.get_meta(d),
+        IS.get_name(d);
         execution = executions,
     )
     return arr
@@ -231,50 +715,106 @@ end
 
 _row_columns(arr::AbstractMatrix, rows) = [arr[c, rows] for c in axes(arr, 1)]
 
-# Each `_read_layout` returns (timestamps, one vector per component, labels).
-function _read_layout(
-    axes::Tuple{IS.HorizonAxis, IS.ComponentAxis, IS.ExecutionAxis},
-    o, d, start_time, len,
+_is_time_axis(::IS.OutputAxis) = false
+_is_time_axis(::IS.TimeAxis) = true
+_is_time_axis(::IS.ExecutionAxis) = true
+_is_time_axis(::IS.HorizonAxis) = true
+
+# `arr` with its dimensions in the order `perm`; `arr` itself, uncopied, when `perm` keeps the order.
+function _permute(arr::AbstractArray, perm::Vector{Int})
+    if issorted(perm)
+        return arr
+    end
+    return permutedims(arr, perm)
+end
+
+# `arr` with its dimensions in the order `perm`, as an array over the first dimension, the
+# product of the middle dimensions (the first of them varies fastest), and the last.
+function _merge_middle(arr::AbstractArray, perm::Vector{Int})
+    permuted = _permute(arr, perm)
+    return reshape(permuted, size(permuted, 1), :, size(permuted, ndims(permuted)))
+end
+
+# `arr` with its dimensions in the order `perm`, as an array over the product of the leading
+# dimensions (the first of them varies fastest) and the last.
+function _merge_leading(arr::AbstractArray, perm::Vector{Int})
+    permuted = _permute(arr, perm)
+    return reshape(permuted, :, size(permuted, ndims(permuted)))
+end
+
+# Returns (timestamps, one vector per column, column names). `axes` are in the order of the
+# array that IS returns. A `_read_time_layout` method per set of time axes reorders the
+# dimensions to the time dimensions around the non-time ones.
+function _read_layout(o, d, axes, start_time, len)
+    time_pos = findall(_is_time_axis, axes)
+    other_pos = findall(!_is_time_axis, axes)
+    if !(length(other_pos) in 1:2)
+        throw(
+            ArgumentError(
+                "model $(get_model_name(o)): the wide read shows one or two axes besides " *
+                "time, and dataset $(IS.get_name(d)) has $(length(other_pos)), with axes " *
+                join(reverse(map(IS.axis_name, axes)), ", "),
+            ),
+        )
+    end
+    column_names = _column_names((_labels(o, axes[i]) for i in other_pos)...)
+    ts, columns = _read_time_layout(
+        Tuple(axes[time_pos]), time_pos, other_pos, o, d, start_time, len,
+    )
+    if length(columns) != length(column_names)
+        throw(
+            ArgumentError(
+                "model $(get_model_name(o)): dataset $(IS.get_name(d)) has " *
+                "$(length(columns)) columns and $(length(column_names)) column names",
+            ),
+        )
+    end
+    return ts, columns, column_names
+end
+
+function _read_time_layout(
+    time_axes::Tuple{IS.HorizonAxis, IS.ExecutionAxis},
+    time_pos, other_pos, o, d, start_time, len,
 )
-    horizon, component, exec = axes
-    n = _steps_per_execution(exec, horizon, o, "dataset $(IS.dataset_name(d))")
+    horizon, exec = time_axes
+    n = _steps_per_execution(exec, horizon, o, "dataset $(IS.get_name(d))")
     ts = _joined_timestamps(IS.axis_timestamps(exec), horizon, n)
     rows = _window(ts, start_time, len)
     executions = _execution_range(rows, n)
-    arr = _read_executions(o, d, executions)
+    arr = _merge_middle(
+        _read_executions(o, d, executions), [time_pos[1]; other_pos; time_pos[2]],
+    )
     columns = _stack_columns(arr, n, rows .- (first(executions) - 1) * n)
-    return ts[rows], columns, _labels(o, d, component)
+    return ts[rows], columns
 end
 
-function _read_layout(
-    axes::Tuple{IS.ComponentAxis, IS.ExecutionAxis},
-    o, d, start_time, len,
+function _read_time_layout(
+    time_axes::Tuple{IS.ExecutionAxis},
+    time_pos, other_pos, o, d, start_time, len,
 )
-    component, exec = axes
-    ts = IS.axis_timestamps(exec)
+    ts = IS.axis_timestamps(only(time_axes))
     rows = _window(ts, start_time, len)
     executions = _execution_range(rows, 1)
-    arr = _read_executions(o, d, executions)
-    columns = _row_columns(arr, rows .- (first(executions) - 1))
-    return ts[rows], columns, _labels(o, d, component)
+    arr = _merge_leading(_read_executions(o, d, executions), [other_pos; time_pos])
+    return ts[rows], _row_columns(arr, rows .- (first(executions) - 1))
 end
 
-function _read_layout(
-    axes::Tuple{IS.ComponentAxis, IS.TimeAxis},
-    o, d, start_time, len,
+function _read_time_layout(
+    time_axes::Tuple{IS.TimeAxis},
+    time_pos, other_pos, o, d, start_time, len,
 )
-    component, time = axes
-    ts = IS.axis_timestamps(time)
+    ts = IS.axis_timestamps(only(time_axes))
     rows = _window(ts, start_time, len)
-    arr = _read_executions(o, d, Colon())
-    return ts[rows], _row_columns(arr, rows), _labels(o, d, component)
+    arr = _merge_leading(_read_executions(o, d, Colon()), [other_pos; time_pos])
+    return ts[rows], _row_columns(arr, rows)
 end
 
-function _read_layout(axes, o, d, start_time, len)
+function _read_time_layout(time_axes, time_pos, other_pos, o, d, start_time, len)
     throw(
         ArgumentError(
             "model $(get_model_name(o)): the wide read cannot show dataset " *
-            "$(IS.dataset_name(d)) with axes $(join(reverse(map(IS.axis_name, axes)), ", "))",
+            "$(IS.get_name(d)) with time axes " *
+            join(reverse(map(IS.axis_name, time_axes)), ", "),
         ),
     )
 end
@@ -294,14 +834,14 @@ function _build_frame(o::LoadedOutputs, d::IS.OutputDataset, ts, columns::Vector
 end
 
 function _read_frame(o::LoadedOutputs, d::IS.OutputDataset, start_time, len)
-    axes = Tuple(reverse(IS.get_dataset_axes(get_model(o), d)))
-    return _build_frame(o, d, _read_layout(axes, o, d, start_time, len)...)
+    axes = reverse(IS.get_dataset_axes(get_model(o), d))
+    return _build_frame(o, d, _read_layout(o, d, axes, start_time, len)...)
 end
 
 # The full wide frame of `d`, read once per `o`. Callers copy before a change.
 function _wide_frame(o::LoadedOutputs, d::IS.OutputDataset, ::Nothing, ::Nothing)
     return get!(() -> _read_frame(o, d, nothing, nothing), _get_wide_frames(o),
-        IS.dataset_key(d))
+        IS.get_name(d))
 end
 
 # A window is sliced from the cached full frame, so the cache holds one frame per dataset.
@@ -312,9 +852,15 @@ end
 
 """
 Read a named key from `o` as a wide `DataFrame`: `$DATETIME_COL` plus one column per
-component label, in natural units. Decision-model executions join into one time axis.
-`key` names the dataset as `<EntryType>$(COMPONENT_NAME_DELIMITER)<ComponentType>`, with an
-optional `$(COMPONENT_NAME_DELIMITER)<meta>`.
+combination of rows of the dataset's one or two non-time axes, in natural units. The first
+axis in the array that IS returns, which is the last of the dataset's axes, varies fastest.
+A column name joins its row names with `__` in the order of the dataset's axes. A component
+row is named by its column labels joined with `__`, a label row by its label, and an
+aggregate row by its row label. Decision-model executions join into one time axis.
+`key` holds the dataset name, e.g. `VariableName("ActivePowerVariable__ThermalStandard")`.
+Throw `NoOutputError` when the model has no dataset of that name, and `ArgumentError` when
+the dataset's `container` annotation does not match the kind of `key` or when `key` gives
+qualifiers that differ from the dataset's.
 """
 function read_key_wide(
     o::LoadedOutputs,

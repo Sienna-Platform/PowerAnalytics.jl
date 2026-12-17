@@ -141,8 +141,9 @@ function load_network_factors(o::LoadedOutputs)
     return factors::PMC.BranchFactors
 end
 
-# No dataset has this name, so the key cannot collide with a dataset key.
-const _NETWORK_FLOW_KEY = ("NetworkBranchFlow", "ACTransmission", "")
+# The wide-frame cache is keyed by dataset name, and a dataset name holds no slash, so this
+# key cannot collide with a dataset's frame.
+const _NETWORK_FLOW_KEY = "/NetworkBranchFlow"
 
 function _branch_label(comp::PSY.ACTransmission)
     return string(nameof(typeof(comp))) * PSY.COMPONENT_NAME_DELIMITER * PSY.get_name(comp)
@@ -258,8 +259,9 @@ function _compute_branch_flow_frame(o::LoadedOutputs)
     end
     factors = load_network_factors(o)
     sys = IS.get_source_data(o)
-    dataset = "ActivePowerBalance" * COMPONENT_NAME_DELIMITER * "ACBus"
-    q = _entry_frame(o, ExpressionName("ActivePowerBalance"), PSY.ACBus, nothing, nothing)
+    balance = _select_dataset(o, ExpressionName("ActivePowerBalance"), ["ACBus"])
+    dataset = IS.get_name(balance)
+    q = _wide_frame(o, balance, nothing, nothing)
     bus_labels = [l for l in names(q) if l != DATETIME_COL]
     bus_numbers = [_bus_number(sys, l, dataset) for l in bus_labels]
     _check_bus_axis(factors, bus_numbers, get_model_name(o), dataset)
@@ -274,8 +276,9 @@ end
 
 """
 Return `DATETIME_COL` plus one MW column per branch leaf of the factors of `o`, computed from
-`ActivePowerBalance__ACBus`. A column is named `_branch_label(comp)`, with a
-`__winding_k` suffix for a winding of a three-winding transformer. Cached per `o`.
+the `ActivePowerBalance` dataset on the `ACBus` component axis. A column is named
+`_branch_label(comp)`, with a `__winding_k` suffix for a winding of a three-winding
+transformer. Cached per `o`.
 """
 function _branch_flow_frame(o::LoadedOutputs)
     return get!(() -> _compute_branch_flow_frame(o), _get_wide_frames(o), _NETWORK_FLOW_KEY)

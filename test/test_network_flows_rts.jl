@@ -88,21 +88,42 @@ end
     end
 end
 
-@testset "monitored line flows match the POM flow output" begin
-    pom = PA.read_key_wide(rts_out, PA.ExpressionName("PTDFBranchFlow__Line"))
-    # The POM output is named by network arc; a parallel pair is one column named
-    # "<from>_<to>_double_circuit", which names no Line. Compare the columns that name a Line.
+@testset "monitored branch flows match the POM flow output" begin
+    entry = PA.ExpressionName("PTDFBranchFlow")
+    # A parallel group is one row of the aggregate dataset of its branch type; every other
+    # monitored branch is a row of the component dataset of its own type.
+    groups = PA._read_aggregate_rows(
+        rts_out, entry, PA.BRANCH_AGGREGATES_AXIS, nothing, nothing)
+    @test !isempty(groups.members)
+    for (label, ids) in groups.members
+        computed = sum(
+            get_data_vec(
+                compute(calc_network_branch_flow, rts_out, IS.get_component(rts_sys, id)),
+            ) for id in ids
+        )
+        @test isapprox(computed, groups.frame[!, label]; atol = 1e-4)
+    end
+    grouped = Set(Iterators.flatten(values(groups.members)))
+    excluded = [PSY.get_component(PSY.Line, rts_sys, name) for name in _RTS_EXCLUDED_LINES]
+    @test isdisjoint(grouped, IS.get_id.(excluded))
     lines = [
-        n for n in names(pom) if n != DATETIME_COL &&
-        !isnothing(PSY.get_component(PSY.Line, rts_sys, n))
+        line for line in PSY.get_components(PSY.Line, rts_sys) if
+        _is_monitored_line(line) && !(IS.get_id(line) in grouped)
+    ]
+    transformers = [
+        t for t in PSY.get_components(PSY.TwoWindingTransformer, rts_sys) if
+        !(IS.get_id(t) in grouped)
     ]
     @test length(lines) > 50
-    for name in lines
-        line = PSY.get_component(PSY.Line, rts_sys, name)
-        computed = get_data_vec(compute(calc_network_branch_flow, rts_out, line))
-        @test isapprox(computed, pom[!, name]; atol = 1e-4)
+    @test !isempty(transformers)
+    for br in vcat(lines, transformers)
+        computed = get_data_vec(compute(calc_network_branch_flow, rts_out, br))
+        pom = get_data_vec(PA.read_component_output(rts_out, entry, br))
+        @test isapprox(computed, pom; atol = 1e-4)
     end
-    @test isempty(intersect(Set(names(pom)), _RTS_EXCLUDED_LINES))
+    for line in excluded
+        @test_throws NoOutputError PA.read_component_output(rts_out, entry, line)
+    end
 end
 
 @testset "rating violation equals max(0, |flow| - rating) on every branch" begin

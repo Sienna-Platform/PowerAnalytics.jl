@@ -25,6 +25,9 @@
       },
       "NetworkResolution": {
         "$ref": "common.json#/$defs/NetworkResolution"
+      },
+      "ContainerKind": {
+        "$ref": "common.json#/$defs/ContainerKind"
       }
     }
   }

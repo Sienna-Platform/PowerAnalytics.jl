@@ -51,8 +51,7 @@
           "kind": "component",
           "columns": [
             {
-              "component_type": "ThermalStandard",
-              "has_ids": true
+              "component_type": "ThermalStandard"
             }
           ],
           "length": 76,
@@ -62,24 +61,20 @@
           "kind": "component",
           "columns": [
             {
-              "component_type": "VariableReserve",
-              "has_ids": true
+              "component_type": "OnlineReserve"
             },
             {
-              "component_type": "ThermalStandard",
-              "has_ids": true
+              "component_type": "ThermalStandard"
             }
           ],
           "length": 152,
-          "group": "/UC/axes/VariableReserve__ThermalStandard"
+          "group": "/UC/axes/OnlineReserve__ThermalStandard"
         }
       ],
       "datasets": [
         {
-          "container": "variables",
+          "name": "ActivePowerVariable__ThermalStandard",
           "entry_type": "ActivePowerVariable",
-          "component_type": "ThermalStandard",
-          "meta": "",
           "quantity_kind": "ActivePower",
           "units": "pu",
           "unit_system": "SYSTEM_BASE",
@@ -101,13 +96,14 @@
               "deflate:3"
             ]
           },
-          "path": "/UC/datasets/ActivePowerVariable__ThermalStandard"
+          "path": "/UC/datasets/ActivePowerVariable__ThermalStandard",
+          "annotations": {
+            "container": "variables"
+          }
         },
         {
-          "container": "variables",
+          "name": "OnVariable__ThermalStandard",
           "entry_type": "OnVariable",
-          "component_type": "ThermalStandard",
-          "meta": "",
           "quantity_kind": "Dimensionless",
           "units": "1",
           "unit_system": "NATURAL_UNITS",
@@ -129,19 +125,20 @@
               "deflate:3"
             ]
           },
-          "path": "/UC/datasets/OnVariable__ThermalStandard"
+          "path": "/UC/datasets/OnVariable__ThermalStandard",
+          "annotations": {
+            "container": "variables"
+          }
         },
         {
-          "container": "variables",
+          "name": "ActivePowerReserveVariable__ThermalStandard__OnlineReserve__ReserveUp",
           "entry_type": "ActivePowerReserveVariable",
-          "component_type": "VariableReserve",
-          "meta": "Reserve_Up",
           "quantity_kind": "ActivePower",
           "units": "pu",
           "unit_system": "SYSTEM_BASE",
           "axes": [
             "execution",
-            "VariableReserve__ThermalStandard",
+            "OnlineReserve__ThermalStandard",
             "horizon"
           ],
           "dtype": "f64",
@@ -157,13 +154,14 @@
               "deflate:3"
             ]
           },
-          "path": "/UC/datasets/ActivePowerReserveVariable__VariableReserve__Reserve_Up"
+          "path": "/UC/datasets/ActivePowerReserveVariable__ThermalStandard__OnlineReserve__ReserveUp",
+          "annotations": {
+            "container": "variables"
+          }
         },
         {
-          "container": "expressions",
+          "name": "ProductionCostExpression__ThermalStandard",
           "entry_type": "ProductionCostExpression",
-          "component_type": "ThermalStandard",
-          "meta": "",
           "quantity_kind": "Money",
           "units": "USD",
           "unit_system": "NATURAL_UNITS",
@@ -185,7 +183,10 @@
               "deflate:3"
             ]
           },
-          "path": "/UC/datasets/ProductionCostExpression__ThermalStandard"
+          "path": "/UC/datasets/ProductionCostExpression__ThermalStandard",
+          "annotations": {
+            "container": "expressions"
+          }
         }
       ],
       "tables": [
@@ -250,8 +251,7 @@
           "kind": "component",
           "columns": [
             {
-              "component_type": "ThermalStandard",
-              "has_ids": true
+              "component_type": "ThermalStandard"
             }
           ],
           "length": 76,
@@ -261,20 +261,33 @@
           "kind": "component",
           "columns": [
             {
-              "component_type": "ACBus",
-              "has_ids": true
+              "component_type": "ACBus"
             }
           ],
           "length": 73,
           "group": "/ED/axes/ACBus"
+        },
+        {
+          "kind": "component",
+          "columns": [
+            {
+              "component_type": "Line"
+            }
+          ],
+          "length": 2,
+          "group": "/ED/axes/Line"
+        },
+        {
+          "kind": "aggregate",
+          "name": "branch_aggregates",
+          "length": 1,
+          "group": "/ED/axes/branch_aggregates"
         }
       ],
       "datasets": [
         {
-          "container": "variables",
+          "name": "ActivePowerVariable__ThermalStandard",
           "entry_type": "ActivePowerVariable",
-          "component_type": "ThermalStandard",
-          "meta": "",
           "quantity_kind": "ActivePower",
           "units": "pu",
           "unit_system": "SYSTEM_BASE",
@@ -296,13 +309,14 @@
               "deflate:3"
             ]
           },
-          "path": "/ED/datasets/ActivePowerVariable__ThermalStandard"
+          "path": "/ED/datasets/ActivePowerVariable__ThermalStandard",
+          "annotations": {
+            "container": "variables"
+          }
         },
         {
-          "container": "duals",
+          "name": "NodalBalanceActiveConstraint__ACBus",
           "entry_type": "NodalBalanceActiveConstraint",
-          "component_type": "ACBus",
-          "meta": "",
           "quantity_kind": "CostPerEnergy",
           "units": "pu",
           "unit_system": "SYSTEM_BASE",
@@ -324,7 +338,106 @@
               "deflate:3"
             ]
           },
-          "path": "/ED/datasets/NodalBalanceActiveConstraint__ACBus"
+          "path": "/ED/datasets/NodalBalanceActiveConstraint__ACBus",
+          "annotations": {
+            "container": "duals"
+          }
+        },
+        {
+          "name": "FlowRateConstraint__Line__lb",
+          "entry_type": "FlowRateConstraint",
+          "quantity_kind": "CostPerEnergy",
+          "units": "pu",
+          "unit_system": "SYSTEM_BASE",
+          "axes": [
+            "execution",
+            "Line",
+            "horizon"
+          ],
+          "dtype": "f64",
+          "fill_value": "NaN",
+          "layout": {
+            "chunks": [
+              1,
+              2,
+              12
+            ],
+            "filters": [
+              "shuffle",
+              "deflate:3"
+            ]
+          },
+          "path": "/ED/datasets/FlowRateConstraint__Line__lb",
+          "qualifiers": {
+            "bound": "lower"
+          },
+          "annotations": {
+            "container": "duals"
+          }
+        },
+        {
+          "name": "FlowRateConstraint__Line__ub",
+          "entry_type": "FlowRateConstraint",
+          "quantity_kind": "CostPerEnergy",
+          "units": "pu",
+          "unit_system": "SYSTEM_BASE",
+          "axes": [
+            "execution",
+            "Line",
+            "horizon"
+          ],
+          "dtype": "f64",
+          "fill_value": "NaN",
+          "layout": {
+            "chunks": [
+              1,
+              2,
+              12
+            ],
+            "filters": [
+              "shuffle",
+              "deflate:3"
+            ]
+          },
+          "path": "/ED/datasets/FlowRateConstraint__Line__ub",
+          "qualifiers": {
+            "bound": "upper"
+          },
+          "annotations": {
+            "container": "duals"
+          }
+        },
+        {
+          "name": "FlowRateConstraint__Line__ub__aggregates",
+          "entry_type": "FlowRateConstraint",
+          "quantity_kind": "CostPerEnergy",
+          "units": "pu",
+          "unit_system": "SYSTEM_BASE",
+          "axes": [
+            "execution",
+            "branch_aggregates",
+            "horizon"
+          ],
+          "dtype": "f64",
+          "fill_value": "NaN",
+          "layout": {
+            "chunks": [
+              1,
+              1,
+              12
+            ],
+            "filters": [
+              "shuffle",
+              "deflate:3"
+            ]
+          },
+          "path": "/ED/datasets/FlowRateConstraint__Line__ub__aggregates",
+          "qualifiers": {
+            "bound": "upper"
+          },
+          "annotations": {
+            "container": "duals"
+          }
         }
       ],
       "tables": [
@@ -382,8 +495,7 @@
           "kind": "component",
           "columns": [
             {
-              "component_type": "ThermalStandard",
-              "has_ids": true
+              "component_type": "ThermalStandard"
             }
           ],
           "length": 76,
@@ -392,10 +504,8 @@
       ],
       "datasets": [
         {
-          "container": "variables",
+          "name": "ActivePowerVariable__ThermalStandard",
           "entry_type": "ActivePowerVariable",
-          "component_type": "ThermalStandard",
-          "meta": "",
           "quantity_kind": "ActivePower",
           "units": "pu",
           "unit_system": "SYSTEM_BASE",
@@ -415,7 +525,10 @@
               "deflate:3"
             ]
           },
-          "path": "/EM/datasets/ActivePowerVariable__ThermalStandard"
+          "path": "/EM/datasets/ActivePowerVariable__ThermalStandard",
+          "annotations": {
+            "container": "variables"
+          }
         }
       ],
       "tables": [

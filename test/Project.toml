@@ -29,15 +29,15 @@ TimeSeries = "9e3dc215-6440-5c97-bce1-76c03772f85e"
 YAML = "ddb6d928-2868-570f-bddf-ab3f9cf99eb6"
 
 [sources]
-InfrastructureOptimizationModels = {url = "https://github.com/Sienna-Platform/InfrastructureOptimizationModels.jl", rev = "jd/outputs-network-factors"}
+InfrastructureOptimizationModels = {path = "/Users/mbossart/sienna/psy6/InfrastructureOptimizationModels.jl-generic-outputs"}
 InfrastructureOutputSchemas = {path = "../InfrastructureOutputSchemas.jl"}
-InfrastructureSystems = {url = "https://github.com/Sienna-Platform/InfrastructureSystems.jl", rev = "jd/outputs-network-factors"}
+InfrastructureSystems = {url = "https://github.com/Sienna-Platform/InfrastructureSystems.jl", rev = "mb/generic-outputs-schema"}
 PowerAnalytics = {path = ".."}
 PowerCoreOpenAPIModels = {url = "https://github.com/Sienna-Platform/PowerOpenAPIModels.git", rev = "main", subdir = "PowerCoreOpenAPIModels.jl"}
-PowerFlowFileParser = {url = "https://github.com/Sienna-Platform/PowerFlowFileParser.jl.git", rev = "psy6"}
-PowerMatricesCore = {url = "https://github.com/Sienna-Platform/PowerNetworkMatrices.jl", rev = "jd/outputs-network-factors", subdir = "PowerMatricesCore.jl"}
-PowerNetworkMatrices = {url = "https://github.com/Sienna-Platform/PowerNetworkMatrices.jl", rev = "jd/outputs-network-factors", subdir = "PowerNetworkMatrices.jl"}
-PowerOperationsModels = {url = "https://github.com/Sienna-Platform/PowerOperationsModels.jl", rev = "jd/outputs-network-factors"}
+PowerFlowFileParser = {path = "/Users/mbossart/sienna/psy6/PowerFlowFileParser.jl-generic-outputs"}
+PowerMatricesCore = {path = "/Users/mbossart/sienna/psy6/PowerNetworkMatrices.jl-generic-outputs/PowerMatricesCore.jl"}
+PowerNetworkMatrices = {path = "/Users/mbossart/sienna/psy6/PowerNetworkMatrices.jl-generic-outputs/PowerNetworkMatrices.jl"}
+PowerOperationsModels = {path = "/Users/mbossart/sienna/psy6/PowerOperationsModels.jl-generic-outputs"}
 PowerOperationsOpenAPIModels = {url = "https://github.com/Sienna-Platform/PowerOpenAPIModels.git", rev = "main", subdir = "PowerOperationsOpenAPIModels.jl"}
 PowerOutputSchemas = {path = "../PowerOutputSchemas.jl"}
 PowerSystemCaseBuilder = {url = "https://github.com/Sienna-Platform/PowerSystemCaseBuilder.jl.git", rev = "psy6"}
