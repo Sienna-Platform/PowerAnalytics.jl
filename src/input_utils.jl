@@ -99,7 +99,8 @@ The dual of an output constraint, named by its entry-type name rather than by th
 
 A model stores the dual of a power constraint in the system base, as USD per per-unit power
 per hour, at any resolution. The reader divides it by the base power of the model, which
-gives USD/MWh. A dual keeps the sign the solver gave it. A dual of a bounded constraint has one dataset per bound, so pass `qualifiers`, e.g.
+gives USD/MWh. A dual keeps the sign the solver gave it. A dual of a bounded constraint has
+one dataset per bound, so pass `qualifiers`, e.g.
 `DualName("RangeConstraint"; qualifiers = Dict("bound" => "upper"))`, to select one. A read
 throws `ArgumentError` when the dataset's `container` annotation is not `"duals"`.
 
