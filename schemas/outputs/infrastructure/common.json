@@ -2,16 +2,6 @@
   "$schema": "https://json-schema.org/draft/2020-12/schema",
   "title": "Sienna outputs common definitions",
   "$defs": {
-    "ContainerKind": {
-      "enum": [
-        "variables",
-        "aux_variables",
-        "parameters",
-        "expressions",
-        "duals"
-      ],
-      "description": "Kind of store container that holds an entry, for example variables or duals."
-    },
     "DatasetDtype": {
       "enum": [
         "f64",
@@ -66,13 +56,6 @@
       "type": "string",
       "pattern": "^[A-Z][A-Za-z0-9]*$",
       "description": "Name in upper camel case. It starts with an upper case letter."
-    },
-    "Meta": {
-      "type": "string",
-      "not": {
-        "pattern": "__|/"
-      },
-      "description": "Optional text that separates datasets with the same entry type and component type. It has no double underscore and no slash, because the HDF5 path uses both as separators."
     },
     "Timestamp": {
       "type": "string",

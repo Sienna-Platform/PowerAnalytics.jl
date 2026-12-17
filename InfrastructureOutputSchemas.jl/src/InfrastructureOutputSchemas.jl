@@ -76,28 +76,28 @@ function _schema_resource(name::String)
 end
 
 const _SCHEMA_RESOURCE_DATA = Any[
-    (id = "https://openapi.invalid/schema/external-03b4b0c1c4cb478927d8.json", retrieval = "https://openapi.invalid/schema/external-03b4b0c1c4cb478927d8.json", media_type = "application/schema+json", json = _schema_resource("common.json")),
     (id = "https://openapi.invalid/schema/external-10bc2d90b4937a24ed6a.json", retrieval = "https://openapi.invalid/schema/external-10bc2d90b4937a24ed6a.json", media_type = "application/schema+json", json = _schema_resource("OutputsDocument.json")),
     (id = "https://openapi.invalid/schema/external-452deb9a66f9c658220c.json", retrieval = "https://openapi.invalid/schema/external-452deb9a66f9c658220c.json", media_type = "application/schema+json", json = _schema_resource("Attachment.json")),
     (id = "https://openapi.invalid/schema/external-5cf8c57a6c6f703b2210.json", retrieval = "https://openapi.invalid/schema/external-5cf8c57a6c6f703b2210.json", media_type = "application/schema+json", json = _schema_resource("Dataset.json")),
     (id = "https://openapi.invalid/schema/external-c18992874a7ac06fab1a.json", retrieval = "https://openapi.invalid/schema/external-c18992874a7ac06fab1a.json", media_type = "application/schema+json", json = _schema_resource("Model.json")),
-    (id = "https://openapi.invalid/schema/external-c7713384b74e2537b823.json", retrieval = "https://openapi.invalid/schema/external-c7713384b74e2537b823.json", media_type = "application/schema+json", json = _schema_resource("Axis.json")),
     (id = "https://openapi.invalid/schema/external-d4f04a8d9e0db95883b6.json", retrieval = "https://openapi.invalid/schema/external-d4f04a8d9e0db95883b6.json", media_type = "application/schema+json", json = _schema_resource("Table.json")),
+    (id = "https://openapi.invalid/schema/external-d63f17fe8d72cf0d7cf6.json", retrieval = "https://openapi.invalid/schema/external-d63f17fe8d72cf0d7cf6.json", media_type = "application/schema+json", json = _schema_resource("Axis.json")),
+    (id = "https://openapi.invalid/schema/external-ff5293b18efe327c13ca.json", retrieval = "https://openapi.invalid/schema/external-ff5293b18efe327c13ca.json", media_type = "application/schema+json", json = _schema_resource("common.json")),
     (id = "https://openapi.invalid/schema/root.json", retrieval = "https://openapi.invalid/schema/root.json", media_type = "application/openapi+json", json = _schema_resource("openapi-outputs.json")),
 ]
 const _SCHEMA_ROOT_DATA = Any[
-    (resource = "https://openapi.invalid/schema/external-03b4b0c1c4cb478927d8.json", pointer = "", dialect = SchemaEngine.dialect(:draft202012)),
     (resource = "https://openapi.invalid/schema/external-10bc2d90b4937a24ed6a.json", pointer = "", dialect = SchemaEngine.dialect(:draft202012)),
     (resource = "https://openapi.invalid/schema/external-452deb9a66f9c658220c.json", pointer = "", dialect = SchemaEngine.dialect(:draft202012)),
     (resource = "https://openapi.invalid/schema/external-5cf8c57a6c6f703b2210.json", pointer = "", dialect = SchemaEngine.dialect(:draft202012)),
     (resource = "https://openapi.invalid/schema/external-c18992874a7ac06fab1a.json", pointer = "", dialect = SchemaEngine.dialect(:draft202012)),
-    (resource = "https://openapi.invalid/schema/external-c7713384b74e2537b823.json", pointer = "", dialect = SchemaEngine.dialect(:draft202012)),
     (resource = "https://openapi.invalid/schema/external-d4f04a8d9e0db95883b6.json", pointer = "", dialect = SchemaEngine.dialect(:draft202012)),
+    (resource = "https://openapi.invalid/schema/external-d63f17fe8d72cf0d7cf6.json", pointer = "", dialect = SchemaEngine.dialect(:draft202012)),
+    (resource = "https://openapi.invalid/schema/external-ff5293b18efe327c13ca.json", pointer = "", dialect = SchemaEngine.dialect(:draft202012)),
+    (resource = "https://openapi.invalid/schema/root.json", pointer = "/components/schemas/AggregateAxis", dialect = SchemaEngine.dialect(:draft202012)),
     (resource = "https://openapi.invalid/schema/root.json", pointer = "/components/schemas/Attachment", dialect = SchemaEngine.dialect(:draft202012)),
     (resource = "https://openapi.invalid/schema/root.json", pointer = "/components/schemas/Axis", dialect = SchemaEngine.dialect(:draft202012)),
     (resource = "https://openapi.invalid/schema/root.json", pointer = "/components/schemas/Column", dialect = SchemaEngine.dialect(:draft202012)),
     (resource = "https://openapi.invalid/schema/root.json", pointer = "/components/schemas/ComponentAxis", dialect = SchemaEngine.dialect(:draft202012)),
-    (resource = "https://openapi.invalid/schema/root.json", pointer = "/components/schemas/ContainerKind", dialect = SchemaEngine.dialect(:draft202012)),
     (resource = "https://openapi.invalid/schema/root.json", pointer = "/components/schemas/Dataset", dialect = SchemaEngine.dialect(:draft202012)),
     (resource = "https://openapi.invalid/schema/root.json", pointer = "/components/schemas/DatasetDtype", dialect = SchemaEngine.dialect(:draft202012)),
     (resource = "https://openapi.invalid/schema/root.json", pointer = "/components/schemas/DatasetLayout", dialect = SchemaEngine.dialect(:draft202012)),
@@ -127,6 +127,47 @@ const _SPEC = Runtime.Spec(;
     directional_required = _SCHEMA_DIRECTIONAL_REQUIRED,
     default_server = "",
 )
+
+@doc "    AggregateAxis\n\nOne row for each set of entities that has no id of its own, for example a parallel branch group, the constraint row of a series chain, or a subnetwork. Each row stores a label and the ids and types of its members. Every label is non-empty and no two rows of one axis have the same label. The axis name is the value of the name property; a subset adds two underscores and the subset value.\n\n- `kind`: Axis kind. The value \"aggregate\" selects the AggregateAxis schema.\n- `name`: Axis name. It is lower snake case and is not time, execution, or horizon.\n- `length`: Number of rows.\n- `group`: HDF5 group that holds the row labels and the member ids, offsets, and types.\n- `subset`: Optional suffix of the axis name. The axis name appends it after two underscores to the name. It has no slash, because the axis name is one HDF5 path segment."
+Base.@kwdef struct AggregateAxis
+    kind::String
+    name::String
+    length::Int64
+    group::String
+    subset::Union{Absent,Nothing,String} = ABSENT
+end
+_decode(::Type{AggregateAxis}, value) = _decode(AggregateAxis, value, true)
+function _decode(::Type{AggregateAxis}, _openapi_raw, _openapi_validate::Bool)
+    _openapi_validate && _validate_schema(_SPEC, (resource = "https://openapi.invalid/schema/external-d63f17fe8d72cf0d7cf6.json", pointer = "/\$defs/AggregateAxis"), _openapi_raw, "decoding AggregateAxis"; direction = :neutral)
+    _openapi_object = _object(_openapi_raw, "AggregateAxis")
+    _openapi_field_kind = _decode_zoned(String, _required(_openapi_object, "kind", "AggregateAxis"), _openapi_validate)
+    _openapi_field_name = _decode_zoned(String, _required(_openapi_object, "name", "AggregateAxis"), _openapi_validate)
+    _openapi_field_length = _decode_zoned(Int64, _required(_openapi_object, "length", "AggregateAxis"), _openapi_validate)
+    _openapi_field_group = _decode_zoned(String, _required(_openapi_object, "group", "AggregateAxis"), _openapi_validate)
+    _openapi_field_subset = haskey(_openapi_object, "subset") ? _decode_zoned(Union{Absent,Nothing,String}, _openapi_object["subset"], _openapi_validate) : ABSENT
+    _openapi_unknown = setdiff(String.(collect(keys(_openapi_object))), collect(("kind","name","length","group","subset")))
+    !_openapi_validate || isempty(_openapi_unknown) || throw(DecodeError("unknown fields while decoding AggregateAxis: " * join(_openapi_unknown, ", ")))
+    return AggregateAxis(; kind = _openapi_field_kind, name = _openapi_field_name, length = _openapi_field_length, group = _openapi_field_group, subset = _openapi_field_subset)
+end
+function _encode(_openapi_value::AggregateAxis)
+    _openapi_output = JSON.Object{String,Any}()
+    _openapi_value.kind isa Absent || (_openapi_output["kind"] = _encode_zoned(_openapi_value.kind))
+    _openapi_value.name isa Absent || (_openapi_output["name"] = _encode_zoned(_openapi_value.name))
+    _openapi_value.length isa Absent || (_openapi_output["length"] = _encode_zoned(_openapi_value.length))
+    _openapi_value.group isa Absent || (_openapi_output["group"] = _encode_zoned(_openapi_value.group))
+    _openapi_value.subset isa Absent || (_openapi_output["subset"] = _encode_zoned(_openapi_value.subset))
+    return _validate_schema(_SPEC, (resource = "https://openapi.invalid/schema/external-d63f17fe8d72cf0d7cf6.json", pointer = "/\$defs/AggregateAxis"), _openapi_output, "encoding AggregateAxis"; direction = :neutral)
+end
+
+function _form_fields(_openapi_value::AggregateAxis)
+    _openapi_output = Pair{String,Any}[]
+    _openapi_value.kind isa Absent || push!(_openapi_output, "kind" => _openapi_value.kind)
+    _openapi_value.name isa Absent || push!(_openapi_output, "name" => _openapi_value.name)
+    _openapi_value.length isa Absent || push!(_openapi_output, "length" => _openapi_value.length)
+    _openapi_value.group isa Absent || push!(_openapi_output, "group" => _openapi_value.group)
+    _openapi_value.subset isa Absent || push!(_openapi_output, "subset" => _openapi_value.subset)
+    return _openapi_output
+end
 
 @doc "    Attachment\n\nData that a domain adds to a model, in a layout that a dataset or a table cannot hold. Use a dataset for a dense array over the axes of the model. Use a table for 1-D columns of the same length. An attachment has no quantity_kind and no units, and a generic reader does not read it. The HDF5 group /<model name>/attachments/<attachment name> holds the data. This schema does not read the group contents. The format field tells a reader which layout the group has.\n\n- `name`: Attachment name. It is unique in the model and names the HDF5 group of the attachment.\n- `format`: Layout of the attachment group. The domain convention gives the permitted names.\n- `format_version`: Version of the layout that the format field names."
 Base.@kwdef struct Attachment
@@ -161,7 +202,7 @@ function _form_fields(_openapi_value::Attachment)
     return _openapi_output
 end
 
-@doc "    TimeAxis\n\nOne continuous timeline. The axis name is time.\n\n- `kind`: Axis kind. The value \"time\" selects the TimeAxis schema.\n- `initial_timestamp`: Timestamp of the first time step. Naive local datetime with no zone or offset.\n- `resolution`: Time step between two values.\n- `length`: Number of time steps.\n- `group`: HDF5 group that holds the axis data. For example, /model/axes/time."
+@doc "    TimeAxis\n\nAnswers when. One continuous timeline: use it for values that have one timestamp per row and no solves, for example a power flow time series. Each row is one time step. The axis name is time.\n\n- `kind`: Axis kind. The value \"time\" selects the TimeAxis schema.\n- `initial_timestamp`: Timestamp of the first time step. Naive local datetime with no zone or offset.\n- `resolution`: Time step between two values.\n- `length`: Number of time steps.\n- `group`: HDF5 group that holds the axis data. For example, /model/axes/time."
 Base.@kwdef struct TimeAxis
     kind::String
     initial_timestamp::String
@@ -171,7 +212,7 @@ Base.@kwdef struct TimeAxis
 end
 _decode(::Type{TimeAxis}, value) = _decode(TimeAxis, value, true)
 function _decode(::Type{TimeAxis}, _openapi_raw, _openapi_validate::Bool)
-    _openapi_validate && _validate_schema(_SPEC, (resource = "https://openapi.invalid/schema/external-c7713384b74e2537b823.json", pointer = "/\$defs/TimeAxis"), _openapi_raw, "decoding TimeAxis"; direction = :neutral)
+    _openapi_validate && _validate_schema(_SPEC, (resource = "https://openapi.invalid/schema/external-d63f17fe8d72cf0d7cf6.json", pointer = "/\$defs/TimeAxis"), _openapi_raw, "decoding TimeAxis"; direction = :neutral)
     _openapi_object = _object(_openapi_raw, "TimeAxis")
     _openapi_field_kind = _decode_zoned(String, _required(_openapi_object, "kind", "TimeAxis"), _openapi_validate)
     _openapi_field_initial_timestamp = _decode_zoned(String, _required(_openapi_object, "initial_timestamp", "TimeAxis"), _openapi_validate)
@@ -189,7 +230,7 @@ function _encode(_openapi_value::TimeAxis)
     _openapi_value.resolution isa Absent || (_openapi_output["resolution"] = _encode_zoned(_openapi_value.resolution))
     _openapi_value.length isa Absent || (_openapi_output["length"] = _encode_zoned(_openapi_value.length))
     _openapi_value.group isa Absent || (_openapi_output["group"] = _encode_zoned(_openapi_value.group))
-    return _validate_schema(_SPEC, (resource = "https://openapi.invalid/schema/external-c7713384b74e2537b823.json", pointer = "/\$defs/TimeAxis"), _openapi_output, "encoding TimeAxis"; direction = :neutral)
+    return _validate_schema(_SPEC, (resource = "https://openapi.invalid/schema/external-d63f17fe8d72cf0d7cf6.json", pointer = "/\$defs/TimeAxis"), _openapi_output, "encoding TimeAxis"; direction = :neutral)
 end
 
 function _form_fields(_openapi_value::TimeAxis)
@@ -202,7 +243,7 @@ function _form_fields(_openapi_value::TimeAxis)
     return _openapi_output
 end
 
-@doc "    ExecutionAxis\n\nThe start timestamp of each solve: initial_timestamp + k*interval, for k < count. Each decision model has one, also for a single solve, where count is 1. The axis name is execution.\n\n- `kind`: Axis kind. The value \"execution\" selects the ExecutionAxis schema.\n- `initial_timestamp`: Start timestamp of the first solve. Naive local datetime with no zone or offset.\n- `interval`: Time between the starts of two solves.\n- `count`: Number of solves.\n- `group`: HDF5 group that holds the axis data. For example, /UC/axes/execution."
+@doc "    ExecutionAxis\n\nAnswers when. The start timestamp of each solve: initial_timestamp + k*interval, for k < count. Use it for values that a solve writes; each row is one solve. Each decision model has one, also for a single solve, where count is 1. The axis name is execution.\n\n- `kind`: Axis kind. The value \"execution\" selects the ExecutionAxis schema.\n- `initial_timestamp`: Start timestamp of the first solve. Naive local datetime with no zone or offset.\n- `interval`: Time between the starts of two solves.\n- `count`: Number of solves.\n- `group`: HDF5 group that holds the axis data. For example, /UC/axes/execution."
 Base.@kwdef struct ExecutionAxis
     kind::String
     initial_timestamp::String
@@ -212,7 +253,7 @@ Base.@kwdef struct ExecutionAxis
 end
 _decode(::Type{ExecutionAxis}, value) = _decode(ExecutionAxis, value, true)
 function _decode(::Type{ExecutionAxis}, _openapi_raw, _openapi_validate::Bool)
-    _openapi_validate && _validate_schema(_SPEC, (resource = "https://openapi.invalid/schema/external-c7713384b74e2537b823.json", pointer = "/\$defs/ExecutionAxis"), _openapi_raw, "decoding ExecutionAxis"; direction = :neutral)
+    _openapi_validate && _validate_schema(_SPEC, (resource = "https://openapi.invalid/schema/external-d63f17fe8d72cf0d7cf6.json", pointer = "/\$defs/ExecutionAxis"), _openapi_raw, "decoding ExecutionAxis"; direction = :neutral)
     _openapi_object = _object(_openapi_raw, "ExecutionAxis")
     _openapi_field_kind = _decode_zoned(String, _required(_openapi_object, "kind", "ExecutionAxis"), _openapi_validate)
     _openapi_field_initial_timestamp = _decode_zoned(String, _required(_openapi_object, "initial_timestamp", "ExecutionAxis"), _openapi_validate)
@@ -230,7 +271,7 @@ function _encode(_openapi_value::ExecutionAxis)
     _openapi_value.interval isa Absent || (_openapi_output["interval"] = _encode_zoned(_openapi_value.interval))
     _openapi_value.count isa Absent || (_openapi_output["count"] = _encode_zoned(_openapi_value.count))
     _openapi_value.group isa Absent || (_openapi_output["group"] = _encode_zoned(_openapi_value.group))
-    return _validate_schema(_SPEC, (resource = "https://openapi.invalid/schema/external-c7713384b74e2537b823.json", pointer = "/\$defs/ExecutionAxis"), _openapi_output, "encoding ExecutionAxis"; direction = :neutral)
+    return _validate_schema(_SPEC, (resource = "https://openapi.invalid/schema/external-d63f17fe8d72cf0d7cf6.json", pointer = "/\$defs/ExecutionAxis"), _openapi_output, "encoding ExecutionAxis"; direction = :neutral)
 end
 
 function _form_fields(_openapi_value::ExecutionAxis)
@@ -243,7 +284,7 @@ function _form_fields(_openapi_value::ExecutionAxis)
     return _openapi_output
 end
 
-@doc "    HorizonAxis\n\nThe step offset inside one solve. It has horizon_count steps of the given resolution. Each decision model has one. The axis name is horizon.\n\n- `kind`: Axis kind. The value \"horizon\" selects the HorizonAxis schema.\n- `resolution`: Time step between two horizon steps.\n- `horizon_count`: Number of horizon steps in one solve."
+@doc "    HorizonAxis\n\nAnswers when. The step offset inside one solve: use it with the execution axis for values that a solve writes for each step of its horizon. Each row is one step; there are horizon_count steps of the given resolution. Each decision model has one. The axis name is horizon.\n\n- `kind`: Axis kind. The value \"horizon\" selects the HorizonAxis schema.\n- `resolution`: Time step between two horizon steps.\n- `horizon_count`: Number of horizon steps in one solve."
 Base.@kwdef struct HorizonAxis
     kind::String
     resolution::String
@@ -251,7 +292,7 @@ Base.@kwdef struct HorizonAxis
 end
 _decode(::Type{HorizonAxis}, value) = _decode(HorizonAxis, value, true)
 function _decode(::Type{HorizonAxis}, _openapi_raw, _openapi_validate::Bool)
-    _openapi_validate && _validate_schema(_SPEC, (resource = "https://openapi.invalid/schema/external-c7713384b74e2537b823.json", pointer = "/\$defs/HorizonAxis"), _openapi_raw, "decoding HorizonAxis"; direction = :neutral)
+    _openapi_validate && _validate_schema(_SPEC, (resource = "https://openapi.invalid/schema/external-d63f17fe8d72cf0d7cf6.json", pointer = "/\$defs/HorizonAxis"), _openapi_raw, "decoding HorizonAxis"; direction = :neutral)
     _openapi_object = _object(_openapi_raw, "HorizonAxis")
     _openapi_field_kind = _decode_zoned(String, _required(_openapi_object, "kind", "HorizonAxis"), _openapi_validate)
     _openapi_field_resolution = _decode_zoned(String, _required(_openapi_object, "resolution", "HorizonAxis"), _openapi_validate)
@@ -265,7 +306,7 @@ function _encode(_openapi_value::HorizonAxis)
     _openapi_value.kind isa Absent || (_openapi_output["kind"] = _encode_zoned(_openapi_value.kind))
     _openapi_value.resolution isa Absent || (_openapi_output["resolution"] = _encode_zoned(_openapi_value.resolution))
     _openapi_value.horizon_count isa Absent || (_openapi_output["horizon_count"] = _encode_zoned(_openapi_value.horizon_count))
-    return _validate_schema(_SPEC, (resource = "https://openapi.invalid/schema/external-c7713384b74e2537b823.json", pointer = "/\$defs/HorizonAxis"), _openapi_output, "encoding HorizonAxis"; direction = :neutral)
+    return _validate_schema(_SPEC, (resource = "https://openapi.invalid/schema/external-d63f17fe8d72cf0d7cf6.json", pointer = "/\$defs/HorizonAxis"), _openapi_output, "encoding HorizonAxis"; direction = :neutral)
 end
 
 function _form_fields(_openapi_value::HorizonAxis)
@@ -276,36 +317,32 @@ function _form_fields(_openapi_value::HorizonAxis)
     return _openapi_output
 end
 
-@doc "    ComponentAxisColumnsItem\n\n- `component_type`: Component type of the column.\n- `has_ids`: True when the column stores component ids."
+@doc "    ComponentAxisColumnsItem\n\n- `component_type`: Concrete entity type of the column, a component or supplemental attribute type name without type parameters."
 Base.@kwdef struct ComponentAxisColumnsItem
     component_type::String
-    has_ids::Bool
 end
 _decode(::Type{ComponentAxisColumnsItem}, value) = _decode(ComponentAxisColumnsItem, value, true)
 function _decode(::Type{ComponentAxisColumnsItem}, _openapi_raw, _openapi_validate::Bool)
-    _openapi_validate && _validate_schema(_SPEC, (resource = "https://openapi.invalid/schema/external-c7713384b74e2537b823.json", pointer = "/\$defs/ComponentAxis/properties/columns/items"), _openapi_raw, "decoding ComponentAxisColumnsItem"; direction = :neutral)
+    _openapi_validate && _validate_schema(_SPEC, (resource = "https://openapi.invalid/schema/external-d63f17fe8d72cf0d7cf6.json", pointer = "/\$defs/ComponentAxis/properties/columns/items"), _openapi_raw, "decoding ComponentAxisColumnsItem"; direction = :neutral)
     _openapi_object = _object(_openapi_raw, "ComponentAxisColumnsItem")
     _openapi_field_component_type = _decode_zoned(String, _required(_openapi_object, "component_type", "ComponentAxisColumnsItem"), _openapi_validate)
-    _openapi_field_has_ids = _decode_zoned(Bool, _required(_openapi_object, "has_ids", "ComponentAxisColumnsItem"), _openapi_validate)
-    _openapi_unknown = setdiff(String.(collect(keys(_openapi_object))), collect(("component_type","has_ids")))
+    _openapi_unknown = setdiff(String.(collect(keys(_openapi_object))), collect(("component_type",)))
     !_openapi_validate || isempty(_openapi_unknown) || throw(DecodeError("unknown fields while decoding ComponentAxisColumnsItem: " * join(_openapi_unknown, ", ")))
-    return ComponentAxisColumnsItem(; component_type = _openapi_field_component_type, has_ids = _openapi_field_has_ids)
+    return ComponentAxisColumnsItem(; component_type = _openapi_field_component_type)
 end
 function _encode(_openapi_value::ComponentAxisColumnsItem)
     _openapi_output = JSON.Object{String,Any}()
     _openapi_value.component_type isa Absent || (_openapi_output["component_type"] = _encode_zoned(_openapi_value.component_type))
-    _openapi_value.has_ids isa Absent || (_openapi_output["has_ids"] = _encode_zoned(_openapi_value.has_ids))
-    return _validate_schema(_SPEC, (resource = "https://openapi.invalid/schema/external-c7713384b74e2537b823.json", pointer = "/\$defs/ComponentAxis/properties/columns/items"), _openapi_output, "encoding ComponentAxisColumnsItem"; direction = :neutral)
+    return _validate_schema(_SPEC, (resource = "https://openapi.invalid/schema/external-d63f17fe8d72cf0d7cf6.json", pointer = "/\$defs/ComponentAxis/properties/columns/items"), _openapi_output, "encoding ComponentAxisColumnsItem"; direction = :neutral)
 end
 
 function _form_fields(_openapi_value::ComponentAxisColumnsItem)
     _openapi_output = Pair{String,Any}[]
     _openapi_value.component_type isa Absent || push!(_openapi_output, "component_type" => _openapi_value.component_type)
-    _openapi_value.has_ids isa Absent || push!(_openapi_output, "has_ids" => _openapi_value.has_ids)
     return _openapi_output
 end
 
-@doc "    ComponentAxis\n\nOne entry for each component. The axis name is the component_type values of the columns, joined with two underscores. A subset adds two underscores and the subset value.\n\n- `kind`: Axis kind. The value \"component\" selects the ComponentAxis schema.\n- `columns`: Component types of the columns. Each column holds the components of one type.\n- `length`: Number of components.\n- `group`: HDF5 group that holds the axis data. For example, /UC/axes/ThermalStandard.\n- `subset`: Optional suffix of the axis name. The axis name appends it after two underscores to the component types. It has no slash, because the axis name is one HDF5 path segment."
+@doc "    ComponentAxis\n\nOne row for each tuple of entities, one entity per column, and every entity has an id. Use it for values about entities. Each row is one tuple. The axis name is the component_type values of the columns, joined with two underscores. A subset adds two underscores and the subset value.\n\n- `kind`: Axis kind. The value \"component\" selects the ComponentAxis schema.\n- `columns`: One entry for each column. Each column holds the entities of one type, and every entity has an id.\n- `length`: Number of rows.\n- `group`: HDF5 group that holds the axis data. For example, /UC/axes/ThermalStandard.\n- `subset`: Optional suffix of the axis name. The axis name appends it after two underscores to the component types. It has no slash, because the axis name is one HDF5 path segment."
 Base.@kwdef struct ComponentAxis
     kind::String
     columns::Vector{ComponentAxisColumnsItem}
@@ -315,7 +352,7 @@ Base.@kwdef struct ComponentAxis
 end
 _decode(::Type{ComponentAxis}, value) = _decode(ComponentAxis, value, true)
 function _decode(::Type{ComponentAxis}, _openapi_raw, _openapi_validate::Bool)
-    _openapi_validate && _validate_schema(_SPEC, (resource = "https://openapi.invalid/schema/external-c7713384b74e2537b823.json", pointer = "/\$defs/ComponentAxis"), _openapi_raw, "decoding ComponentAxis"; direction = :neutral)
+    _openapi_validate && _validate_schema(_SPEC, (resource = "https://openapi.invalid/schema/external-d63f17fe8d72cf0d7cf6.json", pointer = "/\$defs/ComponentAxis"), _openapi_raw, "decoding ComponentAxis"; direction = :neutral)
     _openapi_object = _object(_openapi_raw, "ComponentAxis")
     _openapi_field_kind = _decode_zoned(String, _required(_openapi_object, "kind", "ComponentAxis"), _openapi_validate)
     _openapi_field_columns = _decode_zoned(Vector{ComponentAxisColumnsItem}, _required(_openapi_object, "columns", "ComponentAxis"), _openapi_validate)
@@ -333,7 +370,7 @@ function _encode(_openapi_value::ComponentAxis)
     _openapi_value.length isa Absent || (_openapi_output["length"] = _encode_zoned(_openapi_value.length))
     _openapi_value.group isa Absent || (_openapi_output["group"] = _encode_zoned(_openapi_value.group))
     _openapi_value.subset isa Absent || (_openapi_output["subset"] = _encode_zoned(_openapi_value.subset))
-    return _validate_schema(_SPEC, (resource = "https://openapi.invalid/schema/external-c7713384b74e2537b823.json", pointer = "/\$defs/ComponentAxis"), _openapi_output, "encoding ComponentAxis"; direction = :neutral)
+    return _validate_schema(_SPEC, (resource = "https://openapi.invalid/schema/external-d63f17fe8d72cf0d7cf6.json", pointer = "/\$defs/ComponentAxis"), _openapi_output, "encoding ComponentAxis"; direction = :neutral)
 end
 
 function _form_fields(_openapi_value::ComponentAxis)
@@ -346,7 +383,7 @@ function _form_fields(_openapi_value::ComponentAxis)
     return _openapi_output
 end
 
-@doc "    LabelAxis\n\nAn axis whose entries are fixed string labels, not components and not time steps. For example, the windings of a three-winding transformer. The axis name is the value of the name property.\n\n- `kind`: Axis kind. The value \"label\" selects the LabelAxis schema.\n- `name`: Axis name. It is lower snake case and is not time, execution, or horizon.\n- `labels`: The fixed string labels, in storage order. For example, primary, secondary, and tertiary."
+@doc "    LabelAxis\n\nA fixed list of strings that are not entities, for example the windings of a three-winding transformer or the bounds of a limit. Use it for a dimension that is not an entity. Each row is one label. The axis name is the value of the name property.\n\n- `kind`: Axis kind. The value \"label\" selects the LabelAxis schema.\n- `name`: Axis name. It is lower snake case and is not time, execution, or horizon.\n- `labels`: The fixed string labels, in storage order. For example, primary, secondary, and tertiary."
 Base.@kwdef struct LabelAxis
     kind::String
     name::String
@@ -354,7 +391,7 @@ Base.@kwdef struct LabelAxis
 end
 _decode(::Type{LabelAxis}, value) = _decode(LabelAxis, value, true)
 function _decode(::Type{LabelAxis}, _openapi_raw, _openapi_validate::Bool)
-    _openapi_validate && _validate_schema(_SPEC, (resource = "https://openapi.invalid/schema/external-c7713384b74e2537b823.json", pointer = "/\$defs/LabelAxis"), _openapi_raw, "decoding LabelAxis"; direction = :neutral)
+    _openapi_validate && _validate_schema(_SPEC, (resource = "https://openapi.invalid/schema/external-d63f17fe8d72cf0d7cf6.json", pointer = "/\$defs/LabelAxis"), _openapi_raw, "decoding LabelAxis"; direction = :neutral)
     _openapi_object = _object(_openapi_raw, "LabelAxis")
     _openapi_field_kind = _decode_zoned(String, _required(_openapi_object, "kind", "LabelAxis"), _openapi_validate)
     _openapi_field_name = _decode_zoned(String, _required(_openapi_object, "name", "LabelAxis"), _openapi_validate)
@@ -368,7 +405,7 @@ function _encode(_openapi_value::LabelAxis)
     _openapi_value.kind isa Absent || (_openapi_output["kind"] = _encode_zoned(_openapi_value.kind))
     _openapi_value.name isa Absent || (_openapi_output["name"] = _encode_zoned(_openapi_value.name))
     _openapi_value.labels isa Absent || (_openapi_output["labels"] = _encode_zoned(_openapi_value.labels))
-    return _validate_schema(_SPEC, (resource = "https://openapi.invalid/schema/external-c7713384b74e2537b823.json", pointer = "/\$defs/LabelAxis"), _openapi_output, "encoding LabelAxis"; direction = :neutral)
+    return _validate_schema(_SPEC, (resource = "https://openapi.invalid/schema/external-d63f17fe8d72cf0d7cf6.json", pointer = "/\$defs/LabelAxis"), _openapi_output, "encoding LabelAxis"; direction = :neutral)
 end
 
 function _form_fields(_openapi_value::LabelAxis)
@@ -379,21 +416,23 @@ function _form_fields(_openapi_value::LabelAxis)
     return _openapi_output
 end
 
+@doc "    Axis\n\nOne dimension of the datasets of a model. Each element of an axis is a row. Pick the kind by what the rows are. Time, execution, and horizon say when. Component: one row per tuple of entities, every entity with an id; use it for values about entities. Label: a fixed list of strings that are not entities; use it for a dimension that is not an entity. Aggregate: one row per set of entities that has no id of its own; each row stores a label and its members' ids and types."
 struct Axis
-    value::Union{ComponentAxis,ExecutionAxis,HorizonAxis,LabelAxis,TimeAxis}
+    value::Union{AggregateAxis,ComponentAxis,ExecutionAxis,HorizonAxis,LabelAxis,TimeAxis}
 end
 _decode(::Type{Axis}, value) = _decode(Axis, value, true)
 function _decode(::Type{Axis}, value, _openapi_validate::Bool)
-    _openapi_validate && _validate_schema(_SPEC, (resource = "https://openapi.invalid/schema/external-c7713384b74e2537b823.json", pointer = ""), value, "decoding Axis"; direction = :neutral)
+    _openapi_validate && _validate_schema(_SPEC, (resource = "https://openapi.invalid/schema/external-d63f17fe8d72cf0d7cf6.json", pointer = ""), value, "decoding Axis"; direction = :neutral)
     object = _object(value, "Axis")
     tag = get(object, "kind", ABSENT)
     tag isa Absent || tag isa AbstractString || throw(DecodeError("discriminator value must be a string for Axis"))
     selected = get(Dict(
-        "component" => (ComponentAxis, (resource = "https://openapi.invalid/schema/external-c7713384b74e2537b823.json", pointer = "/\$defs/ComponentAxis")),
-        "execution" => (ExecutionAxis, (resource = "https://openapi.invalid/schema/external-c7713384b74e2537b823.json", pointer = "/\$defs/ExecutionAxis")),
-        "horizon" => (HorizonAxis, (resource = "https://openapi.invalid/schema/external-c7713384b74e2537b823.json", pointer = "/\$defs/HorizonAxis")),
-        "label" => (LabelAxis, (resource = "https://openapi.invalid/schema/external-c7713384b74e2537b823.json", pointer = "/\$defs/LabelAxis")),
-        "time" => (TimeAxis, (resource = "https://openapi.invalid/schema/external-c7713384b74e2537b823.json", pointer = "/\$defs/TimeAxis")),
+        "aggregate" => (AggregateAxis, (resource = "https://openapi.invalid/schema/external-d63f17fe8d72cf0d7cf6.json", pointer = "/\$defs/AggregateAxis")),
+        "component" => (ComponentAxis, (resource = "https://openapi.invalid/schema/external-d63f17fe8d72cf0d7cf6.json", pointer = "/\$defs/ComponentAxis")),
+        "execution" => (ExecutionAxis, (resource = "https://openapi.invalid/schema/external-d63f17fe8d72cf0d7cf6.json", pointer = "/\$defs/ExecutionAxis")),
+        "horizon" => (HorizonAxis, (resource = "https://openapi.invalid/schema/external-d63f17fe8d72cf0d7cf6.json", pointer = "/\$defs/HorizonAxis")),
+        "label" => (LabelAxis, (resource = "https://openapi.invalid/schema/external-d63f17fe8d72cf0d7cf6.json", pointer = "/\$defs/LabelAxis")),
+        "time" => (TimeAxis, (resource = "https://openapi.invalid/schema/external-d63f17fe8d72cf0d7cf6.json", pointer = "/\$defs/TimeAxis")),
     ), tag isa Absent ? "" : String(tag), nothing)
     selected === nothing && throw(DecodeError("unknown discriminator value $(repr(tag)) for Axis"))
     !_openapi_validate || _schema_valid(_SPEC, selected[2], value; direction = :neutral) || throw(DecodeError("discriminator-selected schema did not validate for Axis"))
@@ -401,7 +440,7 @@ function _decode(::Type{Axis}, value, _openapi_validate::Bool)
 end
 function _encode(value::Axis)
     output = _encode_zoned(value.value)
-    return _validate_schema(_SPEC, (resource = "https://openapi.invalid/schema/external-c7713384b74e2537b823.json", pointer = ""), output, "encoding Axis"; direction = :neutral)
+    return _validate_schema(_SPEC, (resource = "https://openapi.invalid/schema/external-d63f17fe8d72cf0d7cf6.json", pointer = ""), output, "encoding Axis"; direction = :neutral)
 end
 
 @doc "    TableDtype\n\nElement type of a table column."
@@ -414,12 +453,12 @@ struct TableDtype
 end
 _decode(::Type{TableDtype}, value) = _decode(TableDtype, value, true)
 function _decode(::Type{TableDtype}, value, _openapi_validate::Bool)
-    _openapi_validate && _validate_schema(_SPEC, (resource = "https://openapi.invalid/schema/external-03b4b0c1c4cb478927d8.json", pointer = "/\$defs/TableDtype"), value, "decoding TableDtype"; direction = :neutral)
+    _openapi_validate && _validate_schema(_SPEC, (resource = "https://openapi.invalid/schema/external-ff5293b18efe327c13ca.json", pointer = "/\$defs/TableDtype"), value, "decoding TableDtype"; direction = :neutral)
     return TableDtype(_decode_zoned(String, value, _openapi_validate))
 end
 function _encode(value::TableDtype)
     output = _encode_zoned(value.value)
-    return _validate_schema(_SPEC, (resource = "https://openapi.invalid/schema/external-03b4b0c1c4cb478927d8.json", pointer = "/\$defs/TableDtype"), output, "encoding TableDtype"; direction = :neutral)
+    return _validate_schema(_SPEC, (resource = "https://openapi.invalid/schema/external-ff5293b18efe327c13ca.json", pointer = "/\$defs/TableDtype"), output, "encoding TableDtype"; direction = :neutral)
 end
 Base.string(value::TableDtype) = string(value.value)
 
@@ -433,12 +472,12 @@ struct UnitSystem
 end
 _decode(::Type{UnitSystem}, value) = _decode(UnitSystem, value, true)
 function _decode(::Type{UnitSystem}, value, _openapi_validate::Bool)
-    _openapi_validate && _validate_schema(_SPEC, (resource = "https://openapi.invalid/schema/external-03b4b0c1c4cb478927d8.json", pointer = "/\$defs/UnitSystem"), value, "decoding UnitSystem"; direction = :neutral)
+    _openapi_validate && _validate_schema(_SPEC, (resource = "https://openapi.invalid/schema/external-ff5293b18efe327c13ca.json", pointer = "/\$defs/UnitSystem"), value, "decoding UnitSystem"; direction = :neutral)
     return UnitSystem(_decode_zoned(String, value, _openapi_validate))
 end
 function _encode(value::UnitSystem)
     output = _encode_zoned(value.value)
-    return _validate_schema(_SPEC, (resource = "https://openapi.invalid/schema/external-03b4b0c1c4cb478927d8.json", pointer = "/\$defs/UnitSystem"), output, "encoding UnitSystem"; direction = :neutral)
+    return _validate_schema(_SPEC, (resource = "https://openapi.invalid/schema/external-ff5293b18efe327c13ca.json", pointer = "/\$defs/UnitSystem"), output, "encoding UnitSystem"; direction = :neutral)
 end
 Base.string(value::UnitSystem) = string(value.value)
 
@@ -483,24 +522,65 @@ function _form_fields(_openapi_value::Column)
     return _openapi_output
 end
 
-@doc "    ContainerKind\n\nKind of store container that holds an entry, for example variables or duals."
-struct ContainerKind
-    value::String
-    function ContainerKind(value::String)
-        value in ("variables","aux_variables","parameters","expressions","duals") || throw(ArgumentError("invalid ContainerKind value $(repr(value))"))
-        return new(value)
+@doc "    DatasetQualifiers\n\nNamed constants that hold for the whole array, with snake_case keys and string values. They tell apart datasets that share an entry type and entity types and hold values for the same rows, for example bound lower and bound upper. A reader needs them to read the values correctly."
+Base.@kwdef struct DatasetQualifiers
+    additional_properties::Dict{String,String} = Dict{String,String}()
+end
+_decode(::Type{DatasetQualifiers}, value) = _decode(DatasetQualifiers, value, true)
+function _decode(::Type{DatasetQualifiers}, _openapi_raw, _openapi_validate::Bool)
+    _openapi_validate && _validate_schema(_SPEC, (resource = "https://openapi.invalid/schema/external-5cf8c57a6c6f703b2210.json", pointer = "/properties/qualifiers"), _openapi_raw, "decoding DatasetQualifiers"; direction = :neutral)
+    _openapi_object = _object(_openapi_raw, "DatasetQualifiers")
+    _openapi_additional_properties = Dict{String,String}()
+    for (_openapi_key, _openapi_item) in _openapi_object
+        String(_openapi_key) in () && continue
+        _openapi_additional_properties[String(_openapi_key)] = _decode_zoned(String, _openapi_item, _openapi_validate)
     end
+    return DatasetQualifiers(; additional_properties = _openapi_additional_properties)
 end
-_decode(::Type{ContainerKind}, value) = _decode(ContainerKind, value, true)
-function _decode(::Type{ContainerKind}, value, _openapi_validate::Bool)
-    _openapi_validate && _validate_schema(_SPEC, (resource = "https://openapi.invalid/schema/external-03b4b0c1c4cb478927d8.json", pointer = "/\$defs/ContainerKind"), value, "decoding ContainerKind"; direction = :neutral)
-    return ContainerKind(_decode_zoned(String, value, _openapi_validate))
+function _encode(_openapi_value::DatasetQualifiers)
+    _openapi_output = JSON.Object{String,Any}()
+    for (_openapi_key, _openapi_item) in _openapi_value.additional_properties
+        haskey(_openapi_output, _openapi_key) && throw(ArgumentError("additional property conflicts with declared field: " * _openapi_key))
+        _openapi_output[_openapi_key] = _encode_zoned(_openapi_item)
+    end
+    return _validate_schema(_SPEC, (resource = "https://openapi.invalid/schema/external-5cf8c57a6c6f703b2210.json", pointer = "/properties/qualifiers"), _openapi_output, "encoding DatasetQualifiers"; direction = :neutral)
 end
-function _encode(value::ContainerKind)
-    output = _encode_zoned(value.value)
-    return _validate_schema(_SPEC, (resource = "https://openapi.invalid/schema/external-03b4b0c1c4cb478927d8.json", pointer = "/\$defs/ContainerKind"), output, "encoding ContainerKind"; direction = :neutral)
+
+function _form_fields(_openapi_value::DatasetQualifiers)
+    _openapi_output = Pair{String,Any}[]
+    append!(_openapi_output, collect(_openapi_value.additional_properties))
+    return _openapi_output
 end
-Base.string(value::ContainerKind) = string(value.value)
+
+@doc "    DatasetAnnotations\n\nFacts that only readers of one convention use. Each value is a string, a number, or a boolean. A reader that ignores them still reads every value correctly."
+Base.@kwdef struct DatasetAnnotations
+    additional_properties::Dict{String,Any} = Dict{String,Any}()
+end
+_decode(::Type{DatasetAnnotations}, value) = _decode(DatasetAnnotations, value, true)
+function _decode(::Type{DatasetAnnotations}, _openapi_raw, _openapi_validate::Bool)
+    _openapi_validate && _validate_schema(_SPEC, (resource = "https://openapi.invalid/schema/external-5cf8c57a6c6f703b2210.json", pointer = "/properties/annotations"), _openapi_raw, "decoding DatasetAnnotations"; direction = :neutral)
+    _openapi_object = _object(_openapi_raw, "DatasetAnnotations")
+    _openapi_additional_properties = Dict{String,Any}()
+    for (_openapi_key, _openapi_item) in _openapi_object
+        String(_openapi_key) in () && continue
+        _openapi_additional_properties[String(_openapi_key)] = _decode_zoned(Any, _openapi_item, _openapi_validate)
+    end
+    return DatasetAnnotations(; additional_properties = _openapi_additional_properties)
+end
+function _encode(_openapi_value::DatasetAnnotations)
+    _openapi_output = JSON.Object{String,Any}()
+    for (_openapi_key, _openapi_item) in _openapi_value.additional_properties
+        haskey(_openapi_output, _openapi_key) && throw(ArgumentError("additional property conflicts with declared field: " * _openapi_key))
+        _openapi_output[_openapi_key] = _encode_zoned(_openapi_item)
+    end
+    return _validate_schema(_SPEC, (resource = "https://openapi.invalid/schema/external-5cf8c57a6c6f703b2210.json", pointer = "/properties/annotations"), _openapi_output, "encoding DatasetAnnotations"; direction = :neutral)
+end
+
+function _form_fields(_openapi_value::DatasetAnnotations)
+    _openapi_output = Pair{String,Any}[]
+    append!(_openapi_output, collect(_openapi_value.additional_properties))
+    return _openapi_output
+end
 
 @doc "    DatasetDtype\n\nElement type of a dataset. A dataset needs a fixed-size type and a fill value, so str is not permitted."
 struct DatasetDtype
@@ -512,12 +592,12 @@ struct DatasetDtype
 end
 _decode(::Type{DatasetDtype}, value) = _decode(DatasetDtype, value, true)
 function _decode(::Type{DatasetDtype}, value, _openapi_validate::Bool)
-    _openapi_validate && _validate_schema(_SPEC, (resource = "https://openapi.invalid/schema/external-03b4b0c1c4cb478927d8.json", pointer = "/\$defs/DatasetDtype"), value, "decoding DatasetDtype"; direction = :neutral)
+    _openapi_validate && _validate_schema(_SPEC, (resource = "https://openapi.invalid/schema/external-ff5293b18efe327c13ca.json", pointer = "/\$defs/DatasetDtype"), value, "decoding DatasetDtype"; direction = :neutral)
     return DatasetDtype(_decode_zoned(String, value, _openapi_validate))
 end
 function _encode(value::DatasetDtype)
     output = _encode_zoned(value.value)
-    return _validate_schema(_SPEC, (resource = "https://openapi.invalid/schema/external-03b4b0c1c4cb478927d8.json", pointer = "/\$defs/DatasetDtype"), output, "encoding DatasetDtype"; direction = :neutral)
+    return _validate_schema(_SPEC, (resource = "https://openapi.invalid/schema/external-ff5293b18efe327c13ca.json", pointer = "/\$defs/DatasetDtype"), output, "encoding DatasetDtype"; direction = :neutral)
 end
 Base.string(value::DatasetDtype) = string(value.value)
 
@@ -550,12 +630,12 @@ function _form_fields(_openapi_value::DatasetLayout)
     return _openapi_output
 end
 
-@doc "    Dataset\n\nOne dense array of a model. The tuple entry_type, component_type, and meta identifies it in the model.\n\n- `container`: Store container that holds the entry.\n- `entry_type`: Name of the entry type.\n- `component_type`: Name of the component type. The entry has no component type when this field is absent.\n- `meta`: Optional entry label that separates entries with the same entry type and component type. It is empty when absent.\n- `axes`: Axis names, in the storage order of the array dimensions. The writer sets the order. Each name is the name of one axis of the model. A time, execution, or horizon axis has the name of its kind. A component axis joins the component_type values of its columns with two underscores, for example VariableReserve__ThermalStandard. A subset adds two underscores and the subset value, for example ThermalStandard__north. A label axis has the value of its name property, for example winding.\n- `dtype`: Element type of the array.\n- `fill_value`: Value of the array cells that no solve wrote. It must match dtype: f64 and f32 take a number or \"NaN\"; i64 and i32 take an integer in the range of the dtype; bool takes a boolean.\n- `quantity_kind`: Kind of the physical quantity. The domain convention gives the permitted names.\n- `unit_system`: Unit system of the values.\n- `units`: Unit of the values. It is pu for SYSTEM_BASE and COMPONENT_BASE.\n- `layout`: HDF5 chunking and filters of the array, as written.\n- `path`: HDF5 path of the array."
+@doc "    Dataset\n\nOne dense array of a model, identified by its name.\n\n- `name`: Name of the dataset, unique in its model. The producer chooses it; readers never parse it.\n- `entry_type`: Name of the producer's type for these values, such as a variable or expression type; for a dual, the constraint type. A convention may restrict the names.\n- `qualifiers`: Named constants that hold for the whole array, with snake_case keys and string values. They tell apart datasets that share an entry type and entity types and hold values for the same rows, for example bound lower and bound upper. A reader needs them to read the values correctly.\n- `annotations`: Facts that only readers of one convention use. Each value is a string, a number, or a boolean. A reader that ignores them still reads every value correctly.\n- `axes`: Axis names, in the storage order of the array dimensions. The writer sets the order. Each name is the name of one axis of the model. A time, execution, or horizon axis has the name of its kind. A component axis joins the component_type values of its columns with two underscores, for example OnlineReserve__ThermalStandard. A subset adds two underscores and the subset value, for example ThermalStandard__north. A label axis has the value of its name property, for example winding. An aggregate axis has the value of its name property, for example branch_aggregates; its name is lower snake case and is not time, execution, or horizon. An aggregate axis with a subset adds two underscores and the subset value.\n- `dtype`: Element type of the array.\n- `fill_value`: Value of the array cells that no solve wrote. It must match dtype: f64 and f32 take a number or \"NaN\"; i64 and i32 take an integer in the range of the dtype; bool takes a boolean.\n- `quantity_kind`: Kind of the physical quantity. The domain convention gives the permitted names.\n- `unit_system`: Unit system of the values.\n- `units`: Unit of the values. It is pu for SYSTEM_BASE and COMPONENT_BASE.\n- `layout`: HDF5 chunking and filters of the array, as written.\n- `path`: HDF5 path of the array."
 Base.@kwdef struct Dataset
-    container::ContainerKind
+    name::String
     entry_type::String
-    component_type::Union{Absent,Nothing,String} = ABSENT
-    meta::String
+    qualifiers::Union{Absent,DatasetQualifiers,Nothing} = ABSENT
+    annotations::Union{Absent,DatasetAnnotations,Nothing} = ABSENT
     axes::Vector{String}
     dtype::DatasetDtype
     fill_value::Any
@@ -569,10 +649,10 @@ _decode(::Type{Dataset}, value) = _decode(Dataset, value, true)
 function _decode(::Type{Dataset}, _openapi_raw, _openapi_validate::Bool)
     _openapi_validate && _validate_schema(_SPEC, (resource = "https://openapi.invalid/schema/external-5cf8c57a6c6f703b2210.json", pointer = ""), _openapi_raw, "decoding Dataset"; direction = :neutral)
     _openapi_object = _object(_openapi_raw, "Dataset")
-    _openapi_field_container = _decode_zoned(ContainerKind, _required(_openapi_object, "container", "Dataset"), _openapi_validate)
+    _openapi_field_name = _decode_zoned(String, _required(_openapi_object, "name", "Dataset"), _openapi_validate)
     _openapi_field_entry_type = _decode_zoned(String, _required(_openapi_object, "entry_type", "Dataset"), _openapi_validate)
-    _openapi_field_component_type = haskey(_openapi_object, "component_type") ? _decode_zoned(Union{Absent,Nothing,String}, _openapi_object["component_type"], _openapi_validate) : ABSENT
-    _openapi_field_meta = _decode_zoned(String, _required(_openapi_object, "meta", "Dataset"), _openapi_validate)
+    _openapi_field_qualifiers = haskey(_openapi_object, "qualifiers") ? _decode_zoned(Union{Absent,DatasetQualifiers,Nothing}, _openapi_object["qualifiers"], _openapi_validate) : ABSENT
+    _openapi_field_annotations = haskey(_openapi_object, "annotations") ? _decode_zoned(Union{Absent,DatasetAnnotations,Nothing}, _openapi_object["annotations"], _openapi_validate) : ABSENT
     _openapi_field_axes = _decode_zoned(Vector{String}, _required(_openapi_object, "axes", "Dataset"), _openapi_validate)
     _openapi_field_dtype = _decode_zoned(DatasetDtype, _required(_openapi_object, "dtype", "Dataset"), _openapi_validate)
     _openapi_field_fill_value = _decode_zoned(Any, _required(_openapi_object, "fill_value", "Dataset"), _openapi_validate)
@@ -581,16 +661,16 @@ function _decode(::Type{Dataset}, _openapi_raw, _openapi_validate::Bool)
     _openapi_field_units = _decode_zoned(String, _required(_openapi_object, "units", "Dataset"), _openapi_validate)
     _openapi_field_layout = _decode_zoned(DatasetLayout, _required(_openapi_object, "layout", "Dataset"), _openapi_validate)
     _openapi_field_path = _decode_zoned(String, _required(_openapi_object, "path", "Dataset"), _openapi_validate)
-    _openapi_unknown = setdiff(String.(collect(keys(_openapi_object))), collect(("container","entry_type","component_type","meta","axes","dtype","fill_value","quantity_kind","unit_system","units","layout","path")))
+    _openapi_unknown = setdiff(String.(collect(keys(_openapi_object))), collect(("name","entry_type","qualifiers","annotations","axes","dtype","fill_value","quantity_kind","unit_system","units","layout","path")))
     !_openapi_validate || isempty(_openapi_unknown) || throw(DecodeError("unknown fields while decoding Dataset: " * join(_openapi_unknown, ", ")))
-    return Dataset(; container = _openapi_field_container, entry_type = _openapi_field_entry_type, component_type = _openapi_field_component_type, meta = _openapi_field_meta, axes = _openapi_field_axes, dtype = _openapi_field_dtype, fill_value = _openapi_field_fill_value, quantity_kind = _openapi_field_quantity_kind, unit_system = _openapi_field_unit_system, units = _openapi_field_units, layout = _openapi_field_layout, path = _openapi_field_path)
+    return Dataset(; name = _openapi_field_name, entry_type = _openapi_field_entry_type, qualifiers = _openapi_field_qualifiers, annotations = _openapi_field_annotations, axes = _openapi_field_axes, dtype = _openapi_field_dtype, fill_value = _openapi_field_fill_value, quantity_kind = _openapi_field_quantity_kind, unit_system = _openapi_field_unit_system, units = _openapi_field_units, layout = _openapi_field_layout, path = _openapi_field_path)
 end
 function _encode(_openapi_value::Dataset)
     _openapi_output = JSON.Object{String,Any}()
-    _openapi_value.container isa Absent || (_openapi_output["container"] = _encode_zoned(_openapi_value.container))
+    _openapi_value.name isa Absent || (_openapi_output["name"] = _encode_zoned(_openapi_value.name))
     _openapi_value.entry_type isa Absent || (_openapi_output["entry_type"] = _encode_zoned(_openapi_value.entry_type))
-    _openapi_value.component_type isa Absent || (_openapi_output["component_type"] = _encode_zoned(_openapi_value.component_type))
-    _openapi_value.meta isa Absent || (_openapi_output["meta"] = _encode_zoned(_openapi_value.meta))
+    _openapi_value.qualifiers isa Absent || (_openapi_output["qualifiers"] = _encode_zoned(_openapi_value.qualifiers))
+    _openapi_value.annotations isa Absent || (_openapi_output["annotations"] = _encode_zoned(_openapi_value.annotations))
     _openapi_value.axes isa Absent || (_openapi_output["axes"] = _encode_zoned(_openapi_value.axes))
     _openapi_value.dtype isa Absent || (_openapi_output["dtype"] = _encode_zoned(_openapi_value.dtype))
     _openapi_value.fill_value isa Absent || (_openapi_output["fill_value"] = _encode_zoned(_openapi_value.fill_value))
@@ -604,10 +684,10 @@ end
 
 function _form_fields(_openapi_value::Dataset)
     _openapi_output = Pair{String,Any}[]
-    _openapi_value.container isa Absent || push!(_openapi_output, "container" => _openapi_value.container)
+    _openapi_value.name isa Absent || push!(_openapi_output, "name" => _openapi_value.name)
     _openapi_value.entry_type isa Absent || push!(_openapi_output, "entry_type" => _openapi_value.entry_type)
-    _openapi_value.component_type isa Absent || push!(_openapi_output, "component_type" => _openapi_value.component_type)
-    _openapi_value.meta isa Absent || push!(_openapi_output, "meta" => _openapi_value.meta)
+    _openapi_value.qualifiers isa Absent || push!(_openapi_output, "qualifiers" => _openapi_value.qualifiers)
+    _openapi_value.annotations isa Absent || push!(_openapi_output, "annotations" => _openapi_value.annotations)
     _openapi_value.axes isa Absent || push!(_openapi_output, "axes" => _openapi_value.axes)
     _openapi_value.dtype isa Absent || push!(_openapi_output, "dtype" => _openapi_value.dtype)
     _openapi_value.fill_value isa Absent || push!(_openapi_output, "fill_value" => _openapi_value.fill_value)
@@ -786,12 +866,12 @@ struct RunStatus
 end
 _decode(::Type{RunStatus}, value) = _decode(RunStatus, value, true)
 function _decode(::Type{RunStatus}, value, _openapi_validate::Bool)
-    _openapi_validate && _validate_schema(_SPEC, (resource = "https://openapi.invalid/schema/external-03b4b0c1c4cb478927d8.json", pointer = "/\$defs/RunStatus"), value, "decoding RunStatus"; direction = :neutral)
+    _openapi_validate && _validate_schema(_SPEC, (resource = "https://openapi.invalid/schema/external-ff5293b18efe327c13ca.json", pointer = "/\$defs/RunStatus"), value, "decoding RunStatus"; direction = :neutral)
     return RunStatus(_decode_zoned(String, value, _openapi_validate))
 end
 function _encode(value::RunStatus)
     output = _encode_zoned(value.value)
-    return _validate_schema(_SPEC, (resource = "https://openapi.invalid/schema/external-03b4b0c1c4cb478927d8.json", pointer = "/\$defs/RunStatus"), output, "encoding RunStatus"; direction = :neutral)
+    return _validate_schema(_SPEC, (resource = "https://openapi.invalid/schema/external-ff5293b18efe327c13ca.json", pointer = "/\$defs/RunStatus"), output, "encoding RunStatus"; direction = :neutral)
 end
 Base.string(value::RunStatus) = string(value.value)
 

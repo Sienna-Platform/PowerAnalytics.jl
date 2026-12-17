@@ -83,7 +83,7 @@ function _throw_no_conversion(dataset::IS.OutputDataset, kind, model)
     throw(
         ArgumentError(
             "model $model: " *
-            "cannot convert dataset $(IS.dataset_name(dataset)) of kind $kind in unit " *
+            "cannot convert dataset $(IS.get_name(dataset)) of kind $kind in unit " *
             "system $(IS.get_unit_system(dataset)) to natural units",
         ),
     )

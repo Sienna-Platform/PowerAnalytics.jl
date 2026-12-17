@@ -80,6 +80,16 @@
         "system"
       ],
       "description": "Spatial resolution of the model results. nodal means the model resolves injections at each bus, so branch flows and network factors can exist. The PTDF and area PTDF models are nodal. area means each area is one node, with flows only between areas. system means each synchronous subnetwork is one node, with no network flows."
+    },
+    "ContainerKind": {
+      "enum": [
+        "variables",
+        "aux_variables",
+        "parameters",
+        "expressions",
+        "duals"
+      ],
+      "description": "Kind of store container that holds an entry, for example variables or duals. Every dataset of a decision or emulation model records it in annotations."
     }
   }
 }

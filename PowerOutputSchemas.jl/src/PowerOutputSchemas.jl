@@ -84,6 +84,7 @@ const _SCHEMA_ROOT_DATA = Any[
     (resource = "https://openapi.invalid/schema/external-f0a70f24bc8759ab43cf.json", pointer = "", dialect = SchemaEngine.dialect(:draft202012)),
     (resource = "https://openapi.invalid/schema/external-fdc3cbb857b2e74855ba.json", pointer = "", dialect = SchemaEngine.dialect(:draft202012)),
     (resource = "https://openapi.invalid/schema/root.json", pointer = "/components/schemas/AttachmentFormat", dialect = SchemaEngine.dialect(:draft202012)),
+    (resource = "https://openapi.invalid/schema/root.json", pointer = "/components/schemas/ContainerKind", dialect = SchemaEngine.dialect(:draft202012)),
     (resource = "https://openapi.invalid/schema/root.json", pointer = "/components/schemas/Kind", dialect = SchemaEngine.dialect(:draft202012)),
     (resource = "https://openapi.invalid/schema/root.json", pointer = "/components/schemas/ModelType", dialect = SchemaEngine.dialect(:draft202012)),
     (resource = "https://openapi.invalid/schema/root.json", pointer = "/components/schemas/NetworkResolution", dialect = SchemaEngine.dialect(:draft202012)),
@@ -122,6 +123,25 @@ function _encode(value::AttachmentFormat)
     return _validate_schema(_SPEC, (resource = "https://openapi.invalid/schema/external-fdc3cbb857b2e74855ba.json", pointer = "/\$defs/AttachmentFormat"), output, "encoding AttachmentFormat"; direction = :neutral)
 end
 Base.string(value::AttachmentFormat) = string(value.value)
+
+@doc "    ContainerKind\n\nKind of store container that holds an entry, for example variables or duals. Every dataset of a decision or emulation model records it in annotations."
+struct ContainerKind
+    value::String
+    function ContainerKind(value::String)
+        value in ("variables","aux_variables","parameters","expressions","duals") || throw(ArgumentError("invalid ContainerKind value $(repr(value))"))
+        return new(value)
+    end
+end
+_decode(::Type{ContainerKind}, value) = _decode(ContainerKind, value, true)
+function _decode(::Type{ContainerKind}, value, _openapi_validate::Bool)
+    _openapi_validate && _validate_schema(_SPEC, (resource = "https://openapi.invalid/schema/external-fdc3cbb857b2e74855ba.json", pointer = "/\$defs/ContainerKind"), value, "decoding ContainerKind"; direction = :neutral)
+    return ContainerKind(_decode_zoned(String, value, _openapi_validate))
+end
+function _encode(value::ContainerKind)
+    output = _encode_zoned(value.value)
+    return _validate_schema(_SPEC, (resource = "https://openapi.invalid/schema/external-fdc3cbb857b2e74855ba.json", pointer = "/\$defs/ContainerKind"), output, "encoding ContainerKind"; direction = :neutral)
+end
+Base.string(value::ContainerKind) = string(value.value)
 
 @doc "    Kind\n\nKind of run. Listing tools use it as a hint."
 struct Kind
@@ -271,9 +291,479 @@ function _encode(value::QuantityKind)
 end
 Base.string(value::QuantityKind) = string(value.value)
 
+@doc "    PowerConventionModelsItemDatasetsItemQualifiersBound\n\nThe side of a limit the rows enforce: the lower bound or the upper bound."
+struct PowerConventionModelsItemDatasetsItemQualifiersBound
+    value::String
+    function PowerConventionModelsItemDatasetsItemQualifiersBound(value::String)
+        value in ("lower","upper") || throw(ArgumentError("invalid PowerConventionModelsItemDatasetsItemQualifiersBound value $(repr(value))"))
+        return new(value)
+    end
+end
+_decode(::Type{PowerConventionModelsItemDatasetsItemQualifiersBound}, value) = _decode(PowerConventionModelsItemDatasetsItemQualifiersBound, value, true)
+function _decode(::Type{PowerConventionModelsItemDatasetsItemQualifiersBound}, value, _openapi_validate::Bool)
+    _openapi_validate && _validate_schema(_SPEC, (resource = "https://openapi.invalid/schema/external-f0a70f24bc8759ab43cf.json", pointer = "/properties/models/items/properties/datasets/items/properties/qualifiers/properties/bound"), value, "decoding PowerConventionModelsItemDatasetsItemQualifiersBound"; direction = :neutral)
+    return PowerConventionModelsItemDatasetsItemQualifiersBound(_decode_zoned(String, value, _openapi_validate))
+end
+function _encode(value::PowerConventionModelsItemDatasetsItemQualifiersBound)
+    output = _encode_zoned(value.value)
+    return _validate_schema(_SPEC, (resource = "https://openapi.invalid/schema/external-f0a70f24bc8759ab43cf.json", pointer = "/properties/models/items/properties/datasets/items/properties/qualifiers/properties/bound"), output, "encoding PowerConventionModelsItemDatasetsItemQualifiersBound"; direction = :neutral)
+end
+Base.string(value::PowerConventionModelsItemDatasetsItemQualifiersBound) = string(value.value)
+
+@doc "    PowerConventionModelsItemDatasetsItemQualifiersFlowDirection\n\nThe direction of flow the rows limit: from the from-terminal to the to-terminal, or the reverse."
+struct PowerConventionModelsItemDatasetsItemQualifiersFlowDirection
+    value::String
+    function PowerConventionModelsItemDatasetsItemQualifiersFlowDirection(value::String)
+        value in ("from_to","to_from") || throw(ArgumentError("invalid PowerConventionModelsItemDatasetsItemQualifiersFlowDirection value $(repr(value))"))
+        return new(value)
+    end
+end
+_decode(::Type{PowerConventionModelsItemDatasetsItemQualifiersFlowDirection}, value) = _decode(PowerConventionModelsItemDatasetsItemQualifiersFlowDirection, value, true)
+function _decode(::Type{PowerConventionModelsItemDatasetsItemQualifiersFlowDirection}, value, _openapi_validate::Bool)
+    _openapi_validate && _validate_schema(_SPEC, (resource = "https://openapi.invalid/schema/external-f0a70f24bc8759ab43cf.json", pointer = "/properties/models/items/properties/datasets/items/properties/qualifiers/properties/flow_direction"), value, "decoding PowerConventionModelsItemDatasetsItemQualifiersFlowDirection"; direction = :neutral)
+    return PowerConventionModelsItemDatasetsItemQualifiersFlowDirection(_decode_zoned(String, value, _openapi_validate))
+end
+function _encode(value::PowerConventionModelsItemDatasetsItemQualifiersFlowDirection)
+    output = _encode_zoned(value.value)
+    return _validate_schema(_SPEC, (resource = "https://openapi.invalid/schema/external-f0a70f24bc8759ab43cf.json", pointer = "/properties/models/items/properties/datasets/items/properties/qualifiers/properties/flow_direction"), output, "encoding PowerConventionModelsItemDatasetsItemQualifiersFlowDirection"; direction = :neutral)
+end
+Base.string(value::PowerConventionModelsItemDatasetsItemQualifiersFlowDirection) = string(value.value)
+
+@doc "    PowerConventionModelsItemDatasetsItemQualifiersReserveDirection\n\nThe direction of the reserve the rows cover: up or down."
+struct PowerConventionModelsItemDatasetsItemQualifiersReserveDirection
+    value::String
+    function PowerConventionModelsItemDatasetsItemQualifiersReserveDirection(value::String)
+        value in ("up","down") || throw(ArgumentError("invalid PowerConventionModelsItemDatasetsItemQualifiersReserveDirection value $(repr(value))"))
+        return new(value)
+    end
+end
+_decode(::Type{PowerConventionModelsItemDatasetsItemQualifiersReserveDirection}, value) = _decode(PowerConventionModelsItemDatasetsItemQualifiersReserveDirection, value, true)
+function _decode(::Type{PowerConventionModelsItemDatasetsItemQualifiersReserveDirection}, value, _openapi_validate::Bool)
+    _openapi_validate && _validate_schema(_SPEC, (resource = "https://openapi.invalid/schema/external-f0a70f24bc8759ab43cf.json", pointer = "/properties/models/items/properties/datasets/items/properties/qualifiers/properties/reserve_direction"), value, "decoding PowerConventionModelsItemDatasetsItemQualifiersReserveDirection"; direction = :neutral)
+    return PowerConventionModelsItemDatasetsItemQualifiersReserveDirection(_decode_zoned(String, value, _openapi_validate))
+end
+function _encode(value::PowerConventionModelsItemDatasetsItemQualifiersReserveDirection)
+    output = _encode_zoned(value.value)
+    return _validate_schema(_SPEC, (resource = "https://openapi.invalid/schema/external-f0a70f24bc8759ab43cf.json", pointer = "/properties/models/items/properties/datasets/items/properties/qualifiers/properties/reserve_direction"), output, "encoding PowerConventionModelsItemDatasetsItemQualifiersReserveDirection"; direction = :neutral)
+end
+Base.string(value::PowerConventionModelsItemDatasetsItemQualifiersReserveDirection) = string(value.value)
+
+@doc "    PowerConventionModelsItemDatasetsItemQualifiersReserveScale\n\nWhether the rows hold reserve at its unscaled amount or at the amount deployed."
+struct PowerConventionModelsItemDatasetsItemQualifiersReserveScale
+    value::String
+    function PowerConventionModelsItemDatasetsItemQualifiersReserveScale(value::String)
+        value in ("unscaled","deployed") || throw(ArgumentError("invalid PowerConventionModelsItemDatasetsItemQualifiersReserveScale value $(repr(value))"))
+        return new(value)
+    end
+end
+_decode(::Type{PowerConventionModelsItemDatasetsItemQualifiersReserveScale}, value) = _decode(PowerConventionModelsItemDatasetsItemQualifiersReserveScale, value, true)
+function _decode(::Type{PowerConventionModelsItemDatasetsItemQualifiersReserveScale}, value, _openapi_validate::Bool)
+    _openapi_validate && _validate_schema(_SPEC, (resource = "https://openapi.invalid/schema/external-f0a70f24bc8759ab43cf.json", pointer = "/properties/models/items/properties/datasets/items/properties/qualifiers/properties/reserve_scale"), value, "decoding PowerConventionModelsItemDatasetsItemQualifiersReserveScale"; direction = :neutral)
+    return PowerConventionModelsItemDatasetsItemQualifiersReserveScale(_decode_zoned(String, value, _openapi_validate))
+end
+function _encode(value::PowerConventionModelsItemDatasetsItemQualifiersReserveScale)
+    output = _encode_zoned(value.value)
+    return _validate_schema(_SPEC, (resource = "https://openapi.invalid/schema/external-f0a70f24bc8759ab43cf.json", pointer = "/properties/models/items/properties/datasets/items/properties/qualifiers/properties/reserve_scale"), output, "encoding PowerConventionModelsItemDatasetsItemQualifiersReserveScale"; direction = :neutral)
+end
+Base.string(value::PowerConventionModelsItemDatasetsItemQualifiersReserveScale) = string(value.value)
+
+@doc "    PowerConventionModelsItemDatasetsItemQualifiersReserveSide\n\nThe mode of a storage device whose reserve the rows cover: discharge or charge."
+struct PowerConventionModelsItemDatasetsItemQualifiersReserveSide
+    value::String
+    function PowerConventionModelsItemDatasetsItemQualifiersReserveSide(value::String)
+        value in ("discharge","charge") || throw(ArgumentError("invalid PowerConventionModelsItemDatasetsItemQualifiersReserveSide value $(repr(value))"))
+        return new(value)
+    end
+end
+_decode(::Type{PowerConventionModelsItemDatasetsItemQualifiersReserveSide}, value) = _decode(PowerConventionModelsItemDatasetsItemQualifiersReserveSide, value, true)
+function _decode(::Type{PowerConventionModelsItemDatasetsItemQualifiersReserveSide}, value, _openapi_validate::Bool)
+    _openapi_validate && _validate_schema(_SPEC, (resource = "https://openapi.invalid/schema/external-f0a70f24bc8759ab43cf.json", pointer = "/properties/models/items/properties/datasets/items/properties/qualifiers/properties/reserve_side"), value, "decoding PowerConventionModelsItemDatasetsItemQualifiersReserveSide"; direction = :neutral)
+    return PowerConventionModelsItemDatasetsItemQualifiersReserveSide(_decode_zoned(String, value, _openapi_validate))
+end
+function _encode(value::PowerConventionModelsItemDatasetsItemQualifiersReserveSide)
+    output = _encode_zoned(value.value)
+    return _validate_schema(_SPEC, (resource = "https://openapi.invalid/schema/external-f0a70f24bc8759ab43cf.json", pointer = "/properties/models/items/properties/datasets/items/properties/qualifiers/properties/reserve_side"), output, "encoding PowerConventionModelsItemDatasetsItemQualifiersReserveSide"; direction = :neutral)
+end
+Base.string(value::PowerConventionModelsItemDatasetsItemQualifiersReserveSide) = string(value.value)
+
+@doc "    PowerConventionModelsItemDatasetsItemQualifiersPower\n\nThe kind of power the rows balance or limit: active or reactive."
+struct PowerConventionModelsItemDatasetsItemQualifiersPower
+    value::String
+    function PowerConventionModelsItemDatasetsItemQualifiersPower(value::String)
+        value in ("active","reactive") || throw(ArgumentError("invalid PowerConventionModelsItemDatasetsItemQualifiersPower value $(repr(value))"))
+        return new(value)
+    end
+end
+_decode(::Type{PowerConventionModelsItemDatasetsItemQualifiersPower}, value) = _decode(PowerConventionModelsItemDatasetsItemQualifiersPower, value, true)
+function _decode(::Type{PowerConventionModelsItemDatasetsItemQualifiersPower}, value, _openapi_validate::Bool)
+    _openapi_validate && _validate_schema(_SPEC, (resource = "https://openapi.invalid/schema/external-f0a70f24bc8759ab43cf.json", pointer = "/properties/models/items/properties/datasets/items/properties/qualifiers/properties/power"), value, "decoding PowerConventionModelsItemDatasetsItemQualifiersPower"; direction = :neutral)
+    return PowerConventionModelsItemDatasetsItemQualifiersPower(_decode_zoned(String, value, _openapi_validate))
+end
+function _encode(value::PowerConventionModelsItemDatasetsItemQualifiersPower)
+    output = _encode_zoned(value.value)
+    return _validate_schema(_SPEC, (resource = "https://openapi.invalid/schema/external-f0a70f24bc8759ab43cf.json", pointer = "/properties/models/items/properties/datasets/items/properties/qualifiers/properties/power"), output, "encoding PowerConventionModelsItemDatasetsItemQualifiersPower"; direction = :neutral)
+end
+Base.string(value::PowerConventionModelsItemDatasetsItemQualifiersPower) = string(value.value)
+
+@doc "    PowerConventionModelsItemDatasetsItemQualifiersRampDirection\n\nThe direction of the ramp limit the rows enforce."
+struct PowerConventionModelsItemDatasetsItemQualifiersRampDirection
+    value::String
+    function PowerConventionModelsItemDatasetsItemQualifiersRampDirection(value::String)
+        value in ("up","down") || throw(ArgumentError("invalid PowerConventionModelsItemDatasetsItemQualifiersRampDirection value $(repr(value))"))
+        return new(value)
+    end
+end
+_decode(::Type{PowerConventionModelsItemDatasetsItemQualifiersRampDirection}, value) = _decode(PowerConventionModelsItemDatasetsItemQualifiersRampDirection, value, true)
+function _decode(::Type{PowerConventionModelsItemDatasetsItemQualifiersRampDirection}, value, _openapi_validate::Bool)
+    _openapi_validate && _validate_schema(_SPEC, (resource = "https://openapi.invalid/schema/external-f0a70f24bc8759ab43cf.json", pointer = "/properties/models/items/properties/datasets/items/properties/qualifiers/properties/ramp_direction"), value, "decoding PowerConventionModelsItemDatasetsItemQualifiersRampDirection"; direction = :neutral)
+    return PowerConventionModelsItemDatasetsItemQualifiersRampDirection(_decode_zoned(String, value, _openapi_validate))
+end
+function _encode(value::PowerConventionModelsItemDatasetsItemQualifiersRampDirection)
+    output = _encode_zoned(value.value)
+    return _validate_schema(_SPEC, (resource = "https://openapi.invalid/schema/external-f0a70f24bc8759ab43cf.json", pointer = "/properties/models/items/properties/datasets/items/properties/qualifiers/properties/ramp_direction"), output, "encoding PowerConventionModelsItemDatasetsItemQualifiersRampDirection"; direction = :neutral)
+end
+Base.string(value::PowerConventionModelsItemDatasetsItemQualifiersRampDirection) = string(value.value)
+
+@doc "    PowerConventionModelsItemDatasetsItemQualifiersCommitmentState\n\nThe commitment state whose minimum duration the rows enforce."
+struct PowerConventionModelsItemDatasetsItemQualifiersCommitmentState
+    value::String
+    function PowerConventionModelsItemDatasetsItemQualifiersCommitmentState(value::String)
+        value in ("on","off") || throw(ArgumentError("invalid PowerConventionModelsItemDatasetsItemQualifiersCommitmentState value $(repr(value))"))
+        return new(value)
+    end
+end
+_decode(::Type{PowerConventionModelsItemDatasetsItemQualifiersCommitmentState}, value) = _decode(PowerConventionModelsItemDatasetsItemQualifiersCommitmentState, value, true)
+function _decode(::Type{PowerConventionModelsItemDatasetsItemQualifiersCommitmentState}, value, _openapi_validate::Bool)
+    _openapi_validate && _validate_schema(_SPEC, (resource = "https://openapi.invalid/schema/external-f0a70f24bc8759ab43cf.json", pointer = "/properties/models/items/properties/datasets/items/properties/qualifiers/properties/commitment_state"), value, "decoding PowerConventionModelsItemDatasetsItemQualifiersCommitmentState"; direction = :neutral)
+    return PowerConventionModelsItemDatasetsItemQualifiersCommitmentState(_decode_zoned(String, value, _openapi_validate))
+end
+function _encode(value::PowerConventionModelsItemDatasetsItemQualifiersCommitmentState)
+    output = _encode_zoned(value.value)
+    return _validate_schema(_SPEC, (resource = "https://openapi.invalid/schema/external-f0a70f24bc8759ab43cf.json", pointer = "/properties/models/items/properties/datasets/items/properties/qualifiers/properties/commitment_state"), output, "encoding PowerConventionModelsItemDatasetsItemQualifiersCommitmentState"; direction = :neutral)
+end
+Base.string(value::PowerConventionModelsItemDatasetsItemQualifiersCommitmentState) = string(value.value)
+
+@doc "    PowerConventionModelsItemDatasetsItemQualifiersCommitmentTransition\n\nThe start-up or shut-down term the power limit rows carry."
+struct PowerConventionModelsItemDatasetsItemQualifiersCommitmentTransition
+    value::String
+    function PowerConventionModelsItemDatasetsItemQualifiersCommitmentTransition(value::String)
+        value in ("start","stop") || throw(ArgumentError("invalid PowerConventionModelsItemDatasetsItemQualifiersCommitmentTransition value $(repr(value))"))
+        return new(value)
+    end
+end
+_decode(::Type{PowerConventionModelsItemDatasetsItemQualifiersCommitmentTransition}, value) = _decode(PowerConventionModelsItemDatasetsItemQualifiersCommitmentTransition, value, true)
+function _decode(::Type{PowerConventionModelsItemDatasetsItemQualifiersCommitmentTransition}, value, _openapi_validate::Bool)
+    _openapi_validate && _validate_schema(_SPEC, (resource = "https://openapi.invalid/schema/external-f0a70f24bc8759ab43cf.json", pointer = "/properties/models/items/properties/datasets/items/properties/qualifiers/properties/commitment_transition"), value, "decoding PowerConventionModelsItemDatasetsItemQualifiersCommitmentTransition"; direction = :neutral)
+    return PowerConventionModelsItemDatasetsItemQualifiersCommitmentTransition(_decode_zoned(String, value, _openapi_validate))
+end
+function _encode(value::PowerConventionModelsItemDatasetsItemQualifiersCommitmentTransition)
+    output = _encode_zoned(value.value)
+    return _validate_schema(_SPEC, (resource = "https://openapi.invalid/schema/external-f0a70f24bc8759ab43cf.json", pointer = "/properties/models/items/properties/datasets/items/properties/qualifiers/properties/commitment_transition"), output, "encoding PowerConventionModelsItemDatasetsItemQualifiersCommitmentTransition"; direction = :neutral)
+end
+Base.string(value::PowerConventionModelsItemDatasetsItemQualifiersCommitmentTransition) = string(value.value)
+
+@doc "    PowerConventionModelsItemDatasetsItemQualifiersStartStage\n\nThe start-up stage whose start-time limit the rows enforce."
+struct PowerConventionModelsItemDatasetsItemQualifiersStartStage
+    value::String
+    function PowerConventionModelsItemDatasetsItemQualifiersStartStage(value::String)
+        value in ("hot","warm") || throw(ArgumentError("invalid PowerConventionModelsItemDatasetsItemQualifiersStartStage value $(repr(value))"))
+        return new(value)
+    end
+end
+_decode(::Type{PowerConventionModelsItemDatasetsItemQualifiersStartStage}, value) = _decode(PowerConventionModelsItemDatasetsItemQualifiersStartStage, value, true)
+function _decode(::Type{PowerConventionModelsItemDatasetsItemQualifiersStartStage}, value, _openapi_validate::Bool)
+    _openapi_validate && _validate_schema(_SPEC, (resource = "https://openapi.invalid/schema/external-f0a70f24bc8759ab43cf.json", pointer = "/properties/models/items/properties/datasets/items/properties/qualifiers/properties/start_stage"), value, "decoding PowerConventionModelsItemDatasetsItemQualifiersStartStage"; direction = :neutral)
+    return PowerConventionModelsItemDatasetsItemQualifiersStartStage(_decode_zoned(String, value, _openapi_validate))
+end
+function _encode(value::PowerConventionModelsItemDatasetsItemQualifiersStartStage)
+    output = _encode_zoned(value.value)
+    return _validate_schema(_SPEC, (resource = "https://openapi.invalid/schema/external-f0a70f24bc8759ab43cf.json", pointer = "/properties/models/items/properties/datasets/items/properties/qualifiers/properties/start_stage"), output, "encoding PowerConventionModelsItemDatasetsItemQualifiersStartStage"; direction = :neutral)
+end
+Base.string(value::PowerConventionModelsItemDatasetsItemQualifiersStartStage) = string(value.value)
+
+@doc "    PowerConventionModelsItemDatasetsItemQualifiersVoltage\n\nThe voltage quantity the rows fix or define."
+struct PowerConventionModelsItemDatasetsItemQualifiersVoltage
+    value::String
+    function PowerConventionModelsItemDatasetsItemQualifiersVoltage(value::String)
+        value in ("angle","magnitude","real","imaginary") || throw(ArgumentError("invalid PowerConventionModelsItemDatasetsItemQualifiersVoltage value $(repr(value))"))
+        return new(value)
+    end
+end
+_decode(::Type{PowerConventionModelsItemDatasetsItemQualifiersVoltage}, value) = _decode(PowerConventionModelsItemDatasetsItemQualifiersVoltage, value, true)
+function _decode(::Type{PowerConventionModelsItemDatasetsItemQualifiersVoltage}, value, _openapi_validate::Bool)
+    _openapi_validate && _validate_schema(_SPEC, (resource = "https://openapi.invalid/schema/external-f0a70f24bc8759ab43cf.json", pointer = "/properties/models/items/properties/datasets/items/properties/qualifiers/properties/voltage"), value, "decoding PowerConventionModelsItemDatasetsItemQualifiersVoltage"; direction = :neutral)
+    return PowerConventionModelsItemDatasetsItemQualifiersVoltage(_decode_zoned(String, value, _openapi_validate))
+end
+function _encode(value::PowerConventionModelsItemDatasetsItemQualifiersVoltage)
+    output = _encode_zoned(value.value)
+    return _validate_schema(_SPEC, (resource = "https://openapi.invalid/schema/external-f0a70f24bc8759ab43cf.json", pointer = "/properties/models/items/properties/datasets/items/properties/qualifiers/properties/voltage"), output, "encoding PowerConventionModelsItemDatasetsItemQualifiersVoltage"; direction = :neutral)
+end
+Base.string(value::PowerConventionModelsItemDatasetsItemQualifiersVoltage) = string(value.value)
+
+@doc "    PowerConventionModelsItemDatasetsItemQualifiersCurrent\n\nThe current quantity the rows define or limit, or that the slack relaxes."
+struct PowerConventionModelsItemDatasetsItemQualifiersCurrent
+    value::String
+    function PowerConventionModelsItemDatasetsItemQualifiersCurrent(value::String)
+        value in ("real","imaginary","magnitude") || throw(ArgumentError("invalid PowerConventionModelsItemDatasetsItemQualifiersCurrent value $(repr(value))"))
+        return new(value)
+    end
+end
+_decode(::Type{PowerConventionModelsItemDatasetsItemQualifiersCurrent}, value) = _decode(PowerConventionModelsItemDatasetsItemQualifiersCurrent, value, true)
+function _decode(::Type{PowerConventionModelsItemDatasetsItemQualifiersCurrent}, value, _openapi_validate::Bool)
+    _openapi_validate && _validate_schema(_SPEC, (resource = "https://openapi.invalid/schema/external-f0a70f24bc8759ab43cf.json", pointer = "/properties/models/items/properties/datasets/items/properties/qualifiers/properties/current"), value, "decoding PowerConventionModelsItemDatasetsItemQualifiersCurrent"; direction = :neutral)
+    return PowerConventionModelsItemDatasetsItemQualifiersCurrent(_decode_zoned(String, value, _openapi_validate))
+end
+function _encode(value::PowerConventionModelsItemDatasetsItemQualifiersCurrent)
+    output = _encode_zoned(value.value)
+    return _validate_schema(_SPEC, (resource = "https://openapi.invalid/schema/external-f0a70f24bc8759ab43cf.json", pointer = "/properties/models/items/properties/datasets/items/properties/qualifiers/properties/current"), output, "encoding PowerConventionModelsItemDatasetsItemQualifiersCurrent"; direction = :neutral)
+end
+Base.string(value::PowerConventionModelsItemDatasetsItemQualifiersCurrent) = string(value.value)
+
+@doc "    PowerConventionModelsItemDatasetsItemQualifiersTerminal\n\nThe end of a branch or converter that the rows are written at."
+struct PowerConventionModelsItemDatasetsItemQualifiersTerminal
+    value::String
+    function PowerConventionModelsItemDatasetsItemQualifiersTerminal(value::String)
+        value in ("from","to") || throw(ArgumentError("invalid PowerConventionModelsItemDatasetsItemQualifiersTerminal value $(repr(value))"))
+        return new(value)
+    end
+end
+_decode(::Type{PowerConventionModelsItemDatasetsItemQualifiersTerminal}, value) = _decode(PowerConventionModelsItemDatasetsItemQualifiersTerminal, value, true)
+function _decode(::Type{PowerConventionModelsItemDatasetsItemQualifiersTerminal}, value, _openapi_validate::Bool)
+    _openapi_validate && _validate_schema(_SPEC, (resource = "https://openapi.invalid/schema/external-f0a70f24bc8759ab43cf.json", pointer = "/properties/models/items/properties/datasets/items/properties/qualifiers/properties/terminal"), value, "decoding PowerConventionModelsItemDatasetsItemQualifiersTerminal"; direction = :neutral)
+    return PowerConventionModelsItemDatasetsItemQualifiersTerminal(_decode_zoned(String, value, _openapi_validate))
+end
+function _encode(value::PowerConventionModelsItemDatasetsItemQualifiersTerminal)
+    output = _encode_zoned(value.value)
+    return _validate_schema(_SPEC, (resource = "https://openapi.invalid/schema/external-f0a70f24bc8759ab43cf.json", pointer = "/properties/models/items/properties/datasets/items/properties/qualifiers/properties/terminal"), output, "encoding PowerConventionModelsItemDatasetsItemQualifiersTerminal"; direction = :neutral)
+end
+Base.string(value::PowerConventionModelsItemDatasetsItemQualifiersTerminal) = string(value.value)
+
+@doc "    PowerConventionModelsItemDatasetsItemQualifiersPowerSide\n\nThe power the rows limit: what the device delivers to the grid (output) or draws from it (input)."
+struct PowerConventionModelsItemDatasetsItemQualifiersPowerSide
+    value::String
+    function PowerConventionModelsItemDatasetsItemQualifiersPowerSide(value::String)
+        value in ("output","input") || throw(ArgumentError("invalid PowerConventionModelsItemDatasetsItemQualifiersPowerSide value $(repr(value))"))
+        return new(value)
+    end
+end
+_decode(::Type{PowerConventionModelsItemDatasetsItemQualifiersPowerSide}, value) = _decode(PowerConventionModelsItemDatasetsItemQualifiersPowerSide, value, true)
+function _decode(::Type{PowerConventionModelsItemDatasetsItemQualifiersPowerSide}, value, _openapi_validate::Bool)
+    _openapi_validate && _validate_schema(_SPEC, (resource = "https://openapi.invalid/schema/external-f0a70f24bc8759ab43cf.json", pointer = "/properties/models/items/properties/datasets/items/properties/qualifiers/properties/power_side"), value, "decoding PowerConventionModelsItemDatasetsItemQualifiersPowerSide"; direction = :neutral)
+    return PowerConventionModelsItemDatasetsItemQualifiersPowerSide(_decode_zoned(String, value, _openapi_validate))
+end
+function _encode(value::PowerConventionModelsItemDatasetsItemQualifiersPowerSide)
+    output = _encode_zoned(value.value)
+    return _validate_schema(_SPEC, (resource = "https://openapi.invalid/schema/external-f0a70f24bc8759ab43cf.json", pointer = "/properties/models/items/properties/datasets/items/properties/qualifiers/properties/power_side"), output, "encoding PowerConventionModelsItemDatasetsItemQualifiersPowerSide"; direction = :neutral)
+end
+Base.string(value::PowerConventionModelsItemDatasetsItemQualifiersPowerSide) = string(value.value)
+
+@doc "    PowerConventionModelsItemDatasetsItemQualifiersContingency\n\nThe kind of component whose outage the post-contingency values model."
+struct PowerConventionModelsItemDatasetsItemQualifiersContingency
+    value::String
+    function PowerConventionModelsItemDatasetsItemQualifiersContingency(value::String)
+        value in ("generator","branch") || throw(ArgumentError("invalid PowerConventionModelsItemDatasetsItemQualifiersContingency value $(repr(value))"))
+        return new(value)
+    end
+end
+_decode(::Type{PowerConventionModelsItemDatasetsItemQualifiersContingency}, value) = _decode(PowerConventionModelsItemDatasetsItemQualifiersContingency, value, true)
+function _decode(::Type{PowerConventionModelsItemDatasetsItemQualifiersContingency}, value, _openapi_validate::Bool)
+    _openapi_validate && _validate_schema(_SPEC, (resource = "https://openapi.invalid/schema/external-f0a70f24bc8759ab43cf.json", pointer = "/properties/models/items/properties/datasets/items/properties/qualifiers/properties/contingency"), value, "decoding PowerConventionModelsItemDatasetsItemQualifiersContingency"; direction = :neutral)
+    return PowerConventionModelsItemDatasetsItemQualifiersContingency(_decode_zoned(String, value, _openapi_validate))
+end
+function _encode(value::PowerConventionModelsItemDatasetsItemQualifiersContingency)
+    output = _encode_zoned(value.value)
+    return _validate_schema(_SPEC, (resource = "https://openapi.invalid/schema/external-f0a70f24bc8759ab43cf.json", pointer = "/properties/models/items/properties/datasets/items/properties/qualifiers/properties/contingency"), output, "encoding PowerConventionModelsItemDatasetsItemQualifiersContingency"; direction = :neutral)
+end
+Base.string(value::PowerConventionModelsItemDatasetsItemQualifiersContingency) = string(value.value)
+
+@doc "    PowerConventionModelsItemDatasetsItemQualifiersOctagonFacet\n\nThe signs of the active and reactive power terms in a diagonal facet row of an apparent-power octagon."
+struct PowerConventionModelsItemDatasetsItemQualifiersOctagonFacet
+    value::String
+    function PowerConventionModelsItemDatasetsItemQualifiersOctagonFacet(value::String)
+        value in ("plus_plus","plus_minus","minus_plus","minus_minus") || throw(ArgumentError("invalid PowerConventionModelsItemDatasetsItemQualifiersOctagonFacet value $(repr(value))"))
+        return new(value)
+    end
+end
+_decode(::Type{PowerConventionModelsItemDatasetsItemQualifiersOctagonFacet}, value) = _decode(PowerConventionModelsItemDatasetsItemQualifiersOctagonFacet, value, true)
+function _decode(::Type{PowerConventionModelsItemDatasetsItemQualifiersOctagonFacet}, value, _openapi_validate::Bool)
+    _openapi_validate && _validate_schema(_SPEC, (resource = "https://openapi.invalid/schema/external-f0a70f24bc8759ab43cf.json", pointer = "/properties/models/items/properties/datasets/items/properties/qualifiers/properties/octagon_facet"), value, "decoding PowerConventionModelsItemDatasetsItemQualifiersOctagonFacet"; direction = :neutral)
+    return PowerConventionModelsItemDatasetsItemQualifiersOctagonFacet(_decode_zoned(String, value, _openapi_validate))
+end
+function _encode(value::PowerConventionModelsItemDatasetsItemQualifiersOctagonFacet)
+    output = _encode_zoned(value.value)
+    return _validate_schema(_SPEC, (resource = "https://openapi.invalid/schema/external-f0a70f24bc8759ab43cf.json", pointer = "/properties/models/items/properties/datasets/items/properties/qualifiers/properties/octagon_facet"), output, "encoding PowerConventionModelsItemDatasetsItemQualifiersOctagonFacet"; direction = :neutral)
+end
+Base.string(value::PowerConventionModelsItemDatasetsItemQualifiersOctagonFacet) = string(value.value)
+
+@doc "    PowerConventionModelsItemDatasetsItemQualifiersSign\n\nThe sign of the variable that an absolute value bounds from below."
+struct PowerConventionModelsItemDatasetsItemQualifiersSign
+    value::String
+    function PowerConventionModelsItemDatasetsItemQualifiersSign(value::String)
+        value in ("positive","negative") || throw(ArgumentError("invalid PowerConventionModelsItemDatasetsItemQualifiersSign value $(repr(value))"))
+        return new(value)
+    end
+end
+_decode(::Type{PowerConventionModelsItemDatasetsItemQualifiersSign}, value) = _decode(PowerConventionModelsItemDatasetsItemQualifiersSign, value, true)
+function _decode(::Type{PowerConventionModelsItemDatasetsItemQualifiersSign}, value, _openapi_validate::Bool)
+    _openapi_validate && _validate_schema(_SPEC, (resource = "https://openapi.invalid/schema/external-f0a70f24bc8759ab43cf.json", pointer = "/properties/models/items/properties/datasets/items/properties/qualifiers/properties/sign"), value, "decoding PowerConventionModelsItemDatasetsItemQualifiersSign"; direction = :neutral)
+    return PowerConventionModelsItemDatasetsItemQualifiersSign(_decode_zoned(String, value, _openapi_validate))
+end
+function _encode(value::PowerConventionModelsItemDatasetsItemQualifiersSign)
+    output = _encode_zoned(value.value)
+    return _validate_schema(_SPEC, (resource = "https://openapi.invalid/schema/external-f0a70f24bc8759ab43cf.json", pointer = "/properties/models/items/properties/datasets/items/properties/qualifiers/properties/sign"), output, "encoding PowerConventionModelsItemDatasetsItemQualifiersSign"; direction = :neutral)
+end
+Base.string(value::PowerConventionModelsItemDatasetsItemQualifiersSign) = string(value.value)
+
+@doc "    PowerConventionModelsItemDatasetsItemQualifiersRelation\n\nThe relation the rows express, or the slack relaxes, when one entry type on one component type holds more than one."
+struct PowerConventionModelsItemDatasetsItemQualifiersRelation
+    value::String
+    function PowerConventionModelsItemDatasetsItemQualifiersRelation(value::String)
+        value in ("definition","envelope","exclusivity","segment_selection","commitment_gate","interval_balance","operational_limit") || throw(ArgumentError("invalid PowerConventionModelsItemDatasetsItemQualifiersRelation value $(repr(value))"))
+        return new(value)
+    end
+end
+_decode(::Type{PowerConventionModelsItemDatasetsItemQualifiersRelation}, value) = _decode(PowerConventionModelsItemDatasetsItemQualifiersRelation, value, true)
+function _decode(::Type{PowerConventionModelsItemDatasetsItemQualifiersRelation}, value, _openapi_validate::Bool)
+    _openapi_validate && _validate_schema(_SPEC, (resource = "https://openapi.invalid/schema/external-f0a70f24bc8759ab43cf.json", pointer = "/properties/models/items/properties/datasets/items/properties/qualifiers/properties/relation"), value, "decoding PowerConventionModelsItemDatasetsItemQualifiersRelation"; direction = :neutral)
+    return PowerConventionModelsItemDatasetsItemQualifiersRelation(_decode_zoned(String, value, _openapi_validate))
+end
+function _encode(value::PowerConventionModelsItemDatasetsItemQualifiersRelation)
+    output = _encode_zoned(value.value)
+    return _validate_schema(_SPEC, (resource = "https://openapi.invalid/schema/external-f0a70f24bc8759ab43cf.json", pointer = "/properties/models/items/properties/datasets/items/properties/qualifiers/properties/relation"), output, "encoding PowerConventionModelsItemDatasetsItemQualifiersRelation"; direction = :neutral)
+end
+Base.string(value::PowerConventionModelsItemDatasetsItemQualifiersRelation) = string(value.value)
+
+@doc "    PowerConventionModelsItemDatasetsItemQualifiers\n\n- `bound`: The side of a limit the rows enforce: the lower bound or the upper bound.\n- `flow_direction`: The direction of flow the rows limit: from the from-terminal to the to-terminal, or the reverse.\n- `reserve_direction`: The direction of the reserve the rows cover: up or down.\n- `reserve_scale`: Whether the rows hold reserve at its unscaled amount or at the amount deployed.\n- `reserve_side`: The mode of a storage device whose reserve the rows cover: discharge or charge.\n- `power`: The kind of power the rows balance or limit: active or reactive.\n- `ramp_direction`: The direction of the ramp limit the rows enforce.\n- `commitment_state`: The commitment state whose minimum duration the rows enforce.\n- `commitment_transition`: The start-up or shut-down term the power limit rows carry.\n- `start_stage`: The start-up stage whose start-time limit the rows enforce.\n- `voltage`: The voltage quantity the rows fix or define.\n- `current`: The current quantity the rows define or limit, or that the slack relaxes.\n- `terminal`: The end of a branch or converter that the rows are written at.\n- `power_side`: The power the rows limit: what the device delivers to the grid (output) or draws from it (input).\n- `contingency`: The kind of component whose outage the post-contingency values model.\n- `octagon_facet`: The signs of the active and reactive power terms in a diagonal facet row of an apparent-power octagon.\n- `sign`: The sign of the variable that an absolute value bounds from below.\n- `relation`: The relation the rows express, or the slack relaxes, when one entry type on one component type holds more than one.\n- `feedforward_source`: The entry type of the key whose values a fixed-value feedforward passes in.\n- `feedforward_target`: The entry type of the variable a feedforward constrains."
+Base.@kwdef struct PowerConventionModelsItemDatasetsItemQualifiers
+    bound::Union{Absent,Nothing,PowerConventionModelsItemDatasetsItemQualifiersBound} = ABSENT
+    flow_direction::Union{Absent,Nothing,PowerConventionModelsItemDatasetsItemQualifiersFlowDirection} = ABSENT
+    reserve_direction::Union{Absent,Nothing,PowerConventionModelsItemDatasetsItemQualifiersReserveDirection} = ABSENT
+    reserve_scale::Union{Absent,Nothing,PowerConventionModelsItemDatasetsItemQualifiersReserveScale} = ABSENT
+    reserve_side::Union{Absent,Nothing,PowerConventionModelsItemDatasetsItemQualifiersReserveSide} = ABSENT
+    power::Union{Absent,Nothing,PowerConventionModelsItemDatasetsItemQualifiersPower} = ABSENT
+    ramp_direction::Union{Absent,Nothing,PowerConventionModelsItemDatasetsItemQualifiersRampDirection} = ABSENT
+    commitment_state::Union{Absent,Nothing,PowerConventionModelsItemDatasetsItemQualifiersCommitmentState} = ABSENT
+    commitment_transition::Union{Absent,Nothing,PowerConventionModelsItemDatasetsItemQualifiersCommitmentTransition} = ABSENT
+    start_stage::Union{Absent,Nothing,PowerConventionModelsItemDatasetsItemQualifiersStartStage} = ABSENT
+    voltage::Union{Absent,Nothing,PowerConventionModelsItemDatasetsItemQualifiersVoltage} = ABSENT
+    current::Union{Absent,Nothing,PowerConventionModelsItemDatasetsItemQualifiersCurrent} = ABSENT
+    terminal::Union{Absent,Nothing,PowerConventionModelsItemDatasetsItemQualifiersTerminal} = ABSENT
+    power_side::Union{Absent,Nothing,PowerConventionModelsItemDatasetsItemQualifiersPowerSide} = ABSENT
+    contingency::Union{Absent,Nothing,PowerConventionModelsItemDatasetsItemQualifiersContingency} = ABSENT
+    octagon_facet::Union{Absent,Nothing,PowerConventionModelsItemDatasetsItemQualifiersOctagonFacet} = ABSENT
+    sign::Union{Absent,Nothing,PowerConventionModelsItemDatasetsItemQualifiersSign} = ABSENT
+    relation::Union{Absent,Nothing,PowerConventionModelsItemDatasetsItemQualifiersRelation} = ABSENT
+    feedforward_source::Union{Absent,Nothing,String} = ABSENT
+    feedforward_target::Union{Absent,Nothing,String} = ABSENT
+end
+_decode(::Type{PowerConventionModelsItemDatasetsItemQualifiers}, value) = _decode(PowerConventionModelsItemDatasetsItemQualifiers, value, true)
+function _decode(::Type{PowerConventionModelsItemDatasetsItemQualifiers}, _openapi_raw, _openapi_validate::Bool)
+    _openapi_validate && _validate_schema(_SPEC, (resource = "https://openapi.invalid/schema/external-f0a70f24bc8759ab43cf.json", pointer = "/properties/models/items/properties/datasets/items/properties/qualifiers"), _openapi_raw, "decoding PowerConventionModelsItemDatasetsItemQualifiers"; direction = :neutral)
+    _openapi_object = _object(_openapi_raw, "PowerConventionModelsItemDatasetsItemQualifiers")
+    _openapi_field_bound = haskey(_openapi_object, "bound") ? _decode_zoned(Union{Absent,Nothing,PowerConventionModelsItemDatasetsItemQualifiersBound}, _openapi_object["bound"], _openapi_validate) : ABSENT
+    _openapi_field_flow_direction = haskey(_openapi_object, "flow_direction") ? _decode_zoned(Union{Absent,Nothing,PowerConventionModelsItemDatasetsItemQualifiersFlowDirection}, _openapi_object["flow_direction"], _openapi_validate) : ABSENT
+    _openapi_field_reserve_direction = haskey(_openapi_object, "reserve_direction") ? _decode_zoned(Union{Absent,Nothing,PowerConventionModelsItemDatasetsItemQualifiersReserveDirection}, _openapi_object["reserve_direction"], _openapi_validate) : ABSENT
+    _openapi_field_reserve_scale = haskey(_openapi_object, "reserve_scale") ? _decode_zoned(Union{Absent,Nothing,PowerConventionModelsItemDatasetsItemQualifiersReserveScale}, _openapi_object["reserve_scale"], _openapi_validate) : ABSENT
+    _openapi_field_reserve_side = haskey(_openapi_object, "reserve_side") ? _decode_zoned(Union{Absent,Nothing,PowerConventionModelsItemDatasetsItemQualifiersReserveSide}, _openapi_object["reserve_side"], _openapi_validate) : ABSENT
+    _openapi_field_power = haskey(_openapi_object, "power") ? _decode_zoned(Union{Absent,Nothing,PowerConventionModelsItemDatasetsItemQualifiersPower}, _openapi_object["power"], _openapi_validate) : ABSENT
+    _openapi_field_ramp_direction = haskey(_openapi_object, "ramp_direction") ? _decode_zoned(Union{Absent,Nothing,PowerConventionModelsItemDatasetsItemQualifiersRampDirection}, _openapi_object["ramp_direction"], _openapi_validate) : ABSENT
+    _openapi_field_commitment_state = haskey(_openapi_object, "commitment_state") ? _decode_zoned(Union{Absent,Nothing,PowerConventionModelsItemDatasetsItemQualifiersCommitmentState}, _openapi_object["commitment_state"], _openapi_validate) : ABSENT
+    _openapi_field_commitment_transition = haskey(_openapi_object, "commitment_transition") ? _decode_zoned(Union{Absent,Nothing,PowerConventionModelsItemDatasetsItemQualifiersCommitmentTransition}, _openapi_object["commitment_transition"], _openapi_validate) : ABSENT
+    _openapi_field_start_stage = haskey(_openapi_object, "start_stage") ? _decode_zoned(Union{Absent,Nothing,PowerConventionModelsItemDatasetsItemQualifiersStartStage}, _openapi_object["start_stage"], _openapi_validate) : ABSENT
+    _openapi_field_voltage = haskey(_openapi_object, "voltage") ? _decode_zoned(Union{Absent,Nothing,PowerConventionModelsItemDatasetsItemQualifiersVoltage}, _openapi_object["voltage"], _openapi_validate) : ABSENT
+    _openapi_field_current = haskey(_openapi_object, "current") ? _decode_zoned(Union{Absent,Nothing,PowerConventionModelsItemDatasetsItemQualifiersCurrent}, _openapi_object["current"], _openapi_validate) : ABSENT
+    _openapi_field_terminal = haskey(_openapi_object, "terminal") ? _decode_zoned(Union{Absent,Nothing,PowerConventionModelsItemDatasetsItemQualifiersTerminal}, _openapi_object["terminal"], _openapi_validate) : ABSENT
+    _openapi_field_power_side = haskey(_openapi_object, "power_side") ? _decode_zoned(Union{Absent,Nothing,PowerConventionModelsItemDatasetsItemQualifiersPowerSide}, _openapi_object["power_side"], _openapi_validate) : ABSENT
+    _openapi_field_contingency = haskey(_openapi_object, "contingency") ? _decode_zoned(Union{Absent,Nothing,PowerConventionModelsItemDatasetsItemQualifiersContingency}, _openapi_object["contingency"], _openapi_validate) : ABSENT
+    _openapi_field_octagon_facet = haskey(_openapi_object, "octagon_facet") ? _decode_zoned(Union{Absent,Nothing,PowerConventionModelsItemDatasetsItemQualifiersOctagonFacet}, _openapi_object["octagon_facet"], _openapi_validate) : ABSENT
+    _openapi_field_sign = haskey(_openapi_object, "sign") ? _decode_zoned(Union{Absent,Nothing,PowerConventionModelsItemDatasetsItemQualifiersSign}, _openapi_object["sign"], _openapi_validate) : ABSENT
+    _openapi_field_relation = haskey(_openapi_object, "relation") ? _decode_zoned(Union{Absent,Nothing,PowerConventionModelsItemDatasetsItemQualifiersRelation}, _openapi_object["relation"], _openapi_validate) : ABSENT
+    _openapi_field_feedforward_source = haskey(_openapi_object, "feedforward_source") ? _decode_zoned(Union{Absent,Nothing,String}, _openapi_object["feedforward_source"], _openapi_validate) : ABSENT
+    _openapi_field_feedforward_target = haskey(_openapi_object, "feedforward_target") ? _decode_zoned(Union{Absent,Nothing,String}, _openapi_object["feedforward_target"], _openapi_validate) : ABSENT
+    _openapi_unknown = setdiff(String.(collect(keys(_openapi_object))), collect(("bound","flow_direction","reserve_direction","reserve_scale","reserve_side","power","ramp_direction","commitment_state","commitment_transition","start_stage","voltage","current","terminal","power_side","contingency","octagon_facet","sign","relation","feedforward_source","feedforward_target")))
+    !_openapi_validate || isempty(_openapi_unknown) || throw(DecodeError("unknown fields while decoding PowerConventionModelsItemDatasetsItemQualifiers: " * join(_openapi_unknown, ", ")))
+    return PowerConventionModelsItemDatasetsItemQualifiers(; bound = _openapi_field_bound, flow_direction = _openapi_field_flow_direction, reserve_direction = _openapi_field_reserve_direction, reserve_scale = _openapi_field_reserve_scale, reserve_side = _openapi_field_reserve_side, power = _openapi_field_power, ramp_direction = _openapi_field_ramp_direction, commitment_state = _openapi_field_commitment_state, commitment_transition = _openapi_field_commitment_transition, start_stage = _openapi_field_start_stage, voltage = _openapi_field_voltage, current = _openapi_field_current, terminal = _openapi_field_terminal, power_side = _openapi_field_power_side, contingency = _openapi_field_contingency, octagon_facet = _openapi_field_octagon_facet, sign = _openapi_field_sign, relation = _openapi_field_relation, feedforward_source = _openapi_field_feedforward_source, feedforward_target = _openapi_field_feedforward_target)
+end
+function _encode(_openapi_value::PowerConventionModelsItemDatasetsItemQualifiers)
+    _openapi_output = JSON.Object{String,Any}()
+    _openapi_value.bound isa Absent || (_openapi_output["bound"] = _encode_zoned(_openapi_value.bound))
+    _openapi_value.flow_direction isa Absent || (_openapi_output["flow_direction"] = _encode_zoned(_openapi_value.flow_direction))
+    _openapi_value.reserve_direction isa Absent || (_openapi_output["reserve_direction"] = _encode_zoned(_openapi_value.reserve_direction))
+    _openapi_value.reserve_scale isa Absent || (_openapi_output["reserve_scale"] = _encode_zoned(_openapi_value.reserve_scale))
+    _openapi_value.reserve_side isa Absent || (_openapi_output["reserve_side"] = _encode_zoned(_openapi_value.reserve_side))
+    _openapi_value.power isa Absent || (_openapi_output["power"] = _encode_zoned(_openapi_value.power))
+    _openapi_value.ramp_direction isa Absent || (_openapi_output["ramp_direction"] = _encode_zoned(_openapi_value.ramp_direction))
+    _openapi_value.commitment_state isa Absent || (_openapi_output["commitment_state"] = _encode_zoned(_openapi_value.commitment_state))
+    _openapi_value.commitment_transition isa Absent || (_openapi_output["commitment_transition"] = _encode_zoned(_openapi_value.commitment_transition))
+    _openapi_value.start_stage isa Absent || (_openapi_output["start_stage"] = _encode_zoned(_openapi_value.start_stage))
+    _openapi_value.voltage isa Absent || (_openapi_output["voltage"] = _encode_zoned(_openapi_value.voltage))
+    _openapi_value.current isa Absent || (_openapi_output["current"] = _encode_zoned(_openapi_value.current))
+    _openapi_value.terminal isa Absent || (_openapi_output["terminal"] = _encode_zoned(_openapi_value.terminal))
+    _openapi_value.power_side isa Absent || (_openapi_output["power_side"] = _encode_zoned(_openapi_value.power_side))
+    _openapi_value.contingency isa Absent || (_openapi_output["contingency"] = _encode_zoned(_openapi_value.contingency))
+    _openapi_value.octagon_facet isa Absent || (_openapi_output["octagon_facet"] = _encode_zoned(_openapi_value.octagon_facet))
+    _openapi_value.sign isa Absent || (_openapi_output["sign"] = _encode_zoned(_openapi_value.sign))
+    _openapi_value.relation isa Absent || (_openapi_output["relation"] = _encode_zoned(_openapi_value.relation))
+    _openapi_value.feedforward_source isa Absent || (_openapi_output["feedforward_source"] = _encode_zoned(_openapi_value.feedforward_source))
+    _openapi_value.feedforward_target isa Absent || (_openapi_output["feedforward_target"] = _encode_zoned(_openapi_value.feedforward_target))
+    return _validate_schema(_SPEC, (resource = "https://openapi.invalid/schema/external-f0a70f24bc8759ab43cf.json", pointer = "/properties/models/items/properties/datasets/items/properties/qualifiers"), _openapi_output, "encoding PowerConventionModelsItemDatasetsItemQualifiers"; direction = :neutral)
+end
+
+function _form_fields(_openapi_value::PowerConventionModelsItemDatasetsItemQualifiers)
+    _openapi_output = Pair{String,Any}[]
+    _openapi_value.bound isa Absent || push!(_openapi_output, "bound" => _openapi_value.bound)
+    _openapi_value.flow_direction isa Absent || push!(_openapi_output, "flow_direction" => _openapi_value.flow_direction)
+    _openapi_value.reserve_direction isa Absent || push!(_openapi_output, "reserve_direction" => _openapi_value.reserve_direction)
+    _openapi_value.reserve_scale isa Absent || push!(_openapi_output, "reserve_scale" => _openapi_value.reserve_scale)
+    _openapi_value.reserve_side isa Absent || push!(_openapi_output, "reserve_side" => _openapi_value.reserve_side)
+    _openapi_value.power isa Absent || push!(_openapi_output, "power" => _openapi_value.power)
+    _openapi_value.ramp_direction isa Absent || push!(_openapi_output, "ramp_direction" => _openapi_value.ramp_direction)
+    _openapi_value.commitment_state isa Absent || push!(_openapi_output, "commitment_state" => _openapi_value.commitment_state)
+    _openapi_value.commitment_transition isa Absent || push!(_openapi_output, "commitment_transition" => _openapi_value.commitment_transition)
+    _openapi_value.start_stage isa Absent || push!(_openapi_output, "start_stage" => _openapi_value.start_stage)
+    _openapi_value.voltage isa Absent || push!(_openapi_output, "voltage" => _openapi_value.voltage)
+    _openapi_value.current isa Absent || push!(_openapi_output, "current" => _openapi_value.current)
+    _openapi_value.terminal isa Absent || push!(_openapi_output, "terminal" => _openapi_value.terminal)
+    _openapi_value.power_side isa Absent || push!(_openapi_output, "power_side" => _openapi_value.power_side)
+    _openapi_value.contingency isa Absent || push!(_openapi_output, "contingency" => _openapi_value.contingency)
+    _openapi_value.octagon_facet isa Absent || push!(_openapi_output, "octagon_facet" => _openapi_value.octagon_facet)
+    _openapi_value.sign isa Absent || push!(_openapi_output, "sign" => _openapi_value.sign)
+    _openapi_value.relation isa Absent || push!(_openapi_output, "relation" => _openapi_value.relation)
+    _openapi_value.feedforward_source isa Absent || push!(_openapi_output, "feedforward_source" => _openapi_value.feedforward_source)
+    _openapi_value.feedforward_target isa Absent || push!(_openapi_output, "feedforward_target" => _openapi_value.feedforward_target)
+    return _openapi_output
+end
+
+@doc "    PowerConventionModelsItemDatasetsItemAnnotations\n\n- `container`: Kind of store container that holds an entry, for example variables or duals. Every dataset of a decision or emulation model records it in annotations."
+Base.@kwdef struct PowerConventionModelsItemDatasetsItemAnnotations
+    container::Union{Absent,ContainerKind,Nothing} = ABSENT
+end
+_decode(::Type{PowerConventionModelsItemDatasetsItemAnnotations}, value) = _decode(PowerConventionModelsItemDatasetsItemAnnotations, value, true)
+function _decode(::Type{PowerConventionModelsItemDatasetsItemAnnotations}, _openapi_raw, _openapi_validate::Bool)
+    _openapi_validate && _validate_schema(_SPEC, (resource = "https://openapi.invalid/schema/external-f0a70f24bc8759ab43cf.json", pointer = "/properties/models/items/properties/datasets/items/properties/annotations"), _openapi_raw, "decoding PowerConventionModelsItemDatasetsItemAnnotations"; direction = :neutral)
+    _openapi_object = _object(_openapi_raw, "PowerConventionModelsItemDatasetsItemAnnotations")
+    _openapi_field_container = haskey(_openapi_object, "container") ? _decode_zoned(Union{Absent,ContainerKind,Nothing}, _openapi_object["container"], _openapi_validate) : ABSENT
+    _openapi_unknown = setdiff(String.(collect(keys(_openapi_object))), collect(("container",)))
+    !_openapi_validate || isempty(_openapi_unknown) || throw(DecodeError("unknown fields while decoding PowerConventionModelsItemDatasetsItemAnnotations: " * join(_openapi_unknown, ", ")))
+    return PowerConventionModelsItemDatasetsItemAnnotations(; container = _openapi_field_container)
+end
+function _encode(_openapi_value::PowerConventionModelsItemDatasetsItemAnnotations)
+    _openapi_output = JSON.Object{String,Any}()
+    _openapi_value.container isa Absent || (_openapi_output["container"] = _encode_zoned(_openapi_value.container))
+    return _validate_schema(_SPEC, (resource = "https://openapi.invalid/schema/external-f0a70f24bc8759ab43cf.json", pointer = "/properties/models/items/properties/datasets/items/properties/annotations"), _openapi_output, "encoding PowerConventionModelsItemDatasetsItemAnnotations"; direction = :neutral)
+end
+
+function _form_fields(_openapi_value::PowerConventionModelsItemDatasetsItemAnnotations)
+    _openapi_output = Pair{String,Any}[]
+    _openapi_value.container isa Absent || push!(_openapi_output, "container" => _openapi_value.container)
+    return _openapi_output
+end
+
 @doc "    PowerConventionModelsItemDatasetsItem\n\n- `quantity_kind`: Kind of a physical quantity. The list is a copy of the quantity kinds in SiennaSchemas Core/units.json."
 Base.@kwdef struct PowerConventionModelsItemDatasetsItem
     quantity_kind::Union{Absent,Nothing,QuantityKind} = ABSENT
+    qualifiers::Union{Absent,Nothing,PowerConventionModelsItemDatasetsItemQualifiers} = ABSENT
+    annotations::Union{Absent,Nothing,PowerConventionModelsItemDatasetsItemAnnotations} = ABSENT
     additional_properties::Dict{String,Any} = Dict{String,Any}()
 end
 _decode(::Type{PowerConventionModelsItemDatasetsItem}, value) = _decode(PowerConventionModelsItemDatasetsItem, value, true)
@@ -281,16 +771,20 @@ function _decode(::Type{PowerConventionModelsItemDatasetsItem}, _openapi_raw, _o
     _openapi_validate && _validate_schema(_SPEC, (resource = "https://openapi.invalid/schema/external-f0a70f24bc8759ab43cf.json", pointer = "/properties/models/items/properties/datasets/items"), _openapi_raw, "decoding PowerConventionModelsItemDatasetsItem"; direction = :neutral)
     _openapi_object = _object(_openapi_raw, "PowerConventionModelsItemDatasetsItem")
     _openapi_field_quantity_kind = haskey(_openapi_object, "quantity_kind") ? _decode_zoned(Union{Absent,Nothing,QuantityKind}, _openapi_object["quantity_kind"], _openapi_validate) : ABSENT
+    _openapi_field_qualifiers = haskey(_openapi_object, "qualifiers") ? _decode_zoned(Union{Absent,Nothing,PowerConventionModelsItemDatasetsItemQualifiers}, _openapi_object["qualifiers"], _openapi_validate) : ABSENT
+    _openapi_field_annotations = haskey(_openapi_object, "annotations") ? _decode_zoned(Union{Absent,Nothing,PowerConventionModelsItemDatasetsItemAnnotations}, _openapi_object["annotations"], _openapi_validate) : ABSENT
     _openapi_additional_properties = Dict{String,Any}()
     for (_openapi_key, _openapi_item) in _openapi_object
-        String(_openapi_key) in ("quantity_kind",) && continue
+        String(_openapi_key) in ("quantity_kind","qualifiers","annotations") && continue
         _openapi_additional_properties[String(_openapi_key)] = _decode_zoned(Any, _openapi_item, _openapi_validate)
     end
-    return PowerConventionModelsItemDatasetsItem(; quantity_kind = _openapi_field_quantity_kind, additional_properties = _openapi_additional_properties)
+    return PowerConventionModelsItemDatasetsItem(; quantity_kind = _openapi_field_quantity_kind, qualifiers = _openapi_field_qualifiers, annotations = _openapi_field_annotations, additional_properties = _openapi_additional_properties)
 end
 function _encode(_openapi_value::PowerConventionModelsItemDatasetsItem)
     _openapi_output = JSON.Object{String,Any}()
     _openapi_value.quantity_kind isa Absent || (_openapi_output["quantity_kind"] = _encode_zoned(_openapi_value.quantity_kind))
+    _openapi_value.qualifiers isa Absent || (_openapi_output["qualifiers"] = _encode_zoned(_openapi_value.qualifiers))
+    _openapi_value.annotations isa Absent || (_openapi_output["annotations"] = _encode_zoned(_openapi_value.annotations))
     for (_openapi_key, _openapi_item) in _openapi_value.additional_properties
         haskey(_openapi_output, _openapi_key) && throw(ArgumentError("additional property conflicts with declared field: " * _openapi_key))
         _openapi_output[_openapi_key] = _encode_zoned(_openapi_item)
@@ -301,6 +795,8 @@ end
 function _form_fields(_openapi_value::PowerConventionModelsItemDatasetsItem)
     _openapi_output = Pair{String,Any}[]
     _openapi_value.quantity_kind isa Absent || push!(_openapi_output, "quantity_kind" => _openapi_value.quantity_kind)
+    _openapi_value.qualifiers isa Absent || push!(_openapi_output, "qualifiers" => _openapi_value.qualifiers)
+    _openapi_value.annotations isa Absent || push!(_openapi_output, "annotations" => _openapi_value.annotations)
     append!(_openapi_output, collect(_openapi_value.additional_properties))
     return _openapi_output
 end
@@ -483,29 +979,16 @@ export decode, encode, SchemaValidationError, DecodeError
 
 Check the vocabulary fields of a parsed outputs document against the power convention.
 Throw `SchemaValidationError` when `kind`, a `model_type`, a `quantity_kind`, a
-`network_resolution`, or an attachment `format` is not in the power lists, or when a model has
-no `base_power` or `network_resolution` setting. Return `nothing` otherwise.
+`network_resolution`, an attachment `format`, a qualifier key or value, or an annotation key or
+value is not in the power vocabulary, when a model has no `base_power` or `network_resolution`
+setting, or when a dataset of a decision or emulation model has no `container` annotation.
+Return `nothing` otherwise.
 """
 function check_power_convention(document::AbstractDict)
     decode(PowerConvention, document)
     return nothing
 end
 
-export check_power_convention, QuantityKind
-
-"""
-Path of the power quantity registry: the entry names, quantity kinds, unit systems, units, and
-component types that producers write.
-"""
-const QUANTITIES_PATH = joinpath(@__DIR__, "schemas", "quantities.json")
-
-"""
-    quantities()::Dict{String, Any}
-
-Read the power quantity registry at [`QUANTITIES_PATH`](@ref).
-"""
-quantities()::Dict{String, Any} = JSON.parsefile(QUANTITIES_PATH; dicttype = Dict{String, Any})
-
-export QUANTITIES_PATH, quantities
+export check_power_convention, QuantityKind, ContainerKind
 
 end # module PowerOutputSchemas

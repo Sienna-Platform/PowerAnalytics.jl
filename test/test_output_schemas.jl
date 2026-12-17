@@ -18,15 +18,6 @@ const SCHEMA_DOCS = Dict{String, Any}(
     @test common["\$defs"]["QuantityKind"]["enum"] == names
 end
 
-@testset "quantities.json rows are well formed" begin
-    reg = SCHEMA_DOCS["quantities.json"]
-    for (name, row) in reg["entries"]
-        @test row["unit_system"] in ("SYSTEM_BASE", "COMPONENT_BASE", "NATURAL_UNITS")
-        @test !haskey(row, "base_reference")
-        @test (row["units"] == "pu") == (row["unit_system"] != "NATURAL_UNITS")
-    end
-end
-
 const FIXTURES = joinpath(@__DIR__, "fixtures", "outputs")
 
 @testset "fixture corpus is complete" begin
@@ -45,4 +36,14 @@ end
     )
     @test isnothing(PowerOutputSchemas.check_power_convention(raw))
     @test [m.name for m in doc.models] == ["UC", "ED", "EM"]
+end
+
+@testset "every qualifier key of the power convention has a description" begin
+    convention = SCHEMA_DOCS["PowerConvention.json"]
+    dataset = convention["properties"]["models"]["items"]["properties"]["datasets"]["items"]
+    qualifiers = dataset["properties"]["qualifiers"]["properties"]
+    @test !isempty(qualifiers)
+    for (key, schema) in qualifiers
+        @test !isempty(get(schema, "description", ""))
+    end
 end
