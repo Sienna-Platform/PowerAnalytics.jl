@@ -24,10 +24,12 @@ using PowerAnalytics.Metrics
 # the rows are time:
 calc_active_power(make_selector(RenewableDispatch), outputs)
 
-# Call the built-in `Metric` `calc_system_slack_up` on a `ComponentSelector` for the members
-# that index the slack variable: the reference bus of each subnetwork under CopperPlate and
-# PTDF, or the `Area`s under an area-balance network model. There is no default selector.
-calc_system_slack_up(make_selector(Area; groupby = :all), outputs)
+# Call the built-in `Metric` `calc_system_slack_up` on a `ComponentSelector` of the reference
+# buses of the subnetworks. There is no default selector:
+calc_system_slack_up(
+    make_selector(bus -> PSY.get_bustype(bus) == PSY.ACBusTypes.REF, ACBus; groupby = :all),
+    outputs,
+)
 ```
 """
 abstract type Metric end

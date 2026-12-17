@@ -37,3 +37,13 @@ end
     @test isnothing(PowerOutputSchemas.check_power_convention(raw))
     @test [m.name for m in doc.models] == ["UC", "ED", "EM"]
 end
+
+@testset "every qualifier key of the power convention has a description" begin
+    convention = SCHEMA_DOCS["PowerConvention.json"]
+    dataset = convention["properties"]["models"]["items"]["properties"]["datasets"]["items"]
+    qualifiers = dataset["properties"]["qualifiers"]["properties"]
+    @test !isempty(qualifiers)
+    for (key, schema) in qualifiers
+        @test !isempty(get(schema, "description", ""))
+    end
+end
