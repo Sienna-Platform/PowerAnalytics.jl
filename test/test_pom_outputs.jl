@@ -154,6 +154,14 @@ end
         () -> PA.read_system_indexed_output(out, PA.Metrics.SYSTEM_SLACK_UP_KEY, detached)
     @test_throws NoOutputError read_detached()
     @test occursin("no subnetwork row", _error_message(read_detached))
+    thermal = first(PSY.get_components(PSY.ThermalStandard, sys))
+    read_thermal =
+        () -> PA.read_system_indexed_output(out, PA.Metrics.SYSTEM_SLACK_UP_KEY, thermal)
+    @test_throws NoOutputError read_thermal()
+    msg = _error_message(read_thermal)
+    @test occursin("model $(PA.get_model_name(out))", msg)
+    @test occursin("ThermalStandard $(PSY.get_name(thermal))", msg)
+    @test occursin("SystemBalanceSlackUp__System", msg)
 end
 
 @testset "system slack by area" begin

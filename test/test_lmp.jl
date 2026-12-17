@@ -1,6 +1,5 @@
 const _LMP_NODAL = Dict{String, Any}("network_resolution" => "nodal")
 lmp_small_sys = PSB.build_system(PSB.PSITestSystems, "c_sys5")
-const _LMP_BALANCE = "CopperPlateBalanceConstraint__System"
 
 function _lmp_template()
     network = POM.NetworkModel(
@@ -26,94 +25,74 @@ function _lmp_solve(sys::PSY.System)
         optimizer = HiGHS.Optimizer, horizon = Dates.Hour(24))
     @test POM.build!(model; output_dir = mktempdir()) == IOM.ModelBuildStatus.BUILT
     @test POM.solve!(model) == IOM.RunStatus.SUCCESSFULLY_FINALIZED
-    return IOM.get_output_dir(model)
+    return model, IOM.get_output_dir(model)
 end
 
-_lmp_values(df::DataFrame) = Matrix{Float64}(df[!, names(df)[2:end]])
-
-# Members of a merged group of parallel circuits, named "<from>_<to>_double_circuit".
-function _lmp_group_members(sys::PSY.System, label::String)
-    m = match(r"^(\d+)_(\d+)_double_circuit$", label)
-    ends = Set(parse.(Int, (m[1], m[2])))
-    return [
-        PSY.get_name(l) for l in PSY.get_components(PSY.Line, sys) if
-        Set([
-            PSY.get_number(PSY.get_from(PSY.get_arc(l))),
-            PSY.get_number(PSY.get_to(PSY.get_arc(l))),
-        ]) == ends
-    ]
-end
-
-# Dense reference: balance dual plus the dense PTDF row of every binding limit times its dual.
-# Returns the energy and congestion parts as (hour x bus) matrices over `labels`.
-function _lmp_reference(o, sys::PSY.System, ptdf::PNM.PTDF, labels::Vector{String})
-    lambda = vec(_lmp_values(PA.read_key_wide(o, PA.DualName(_LMP_BALANCE))))
-    numbers = [PSY.get_number(PSY.get_component(PSY.ACBus, sys, l)) for l in labels]
-    congestion = zeros(length(lambda), length(labels))
-    for meta in ("lb", "ub", "lb_groups", "ub_groups")
-        duals = PA.read_key_wide(o, PA.DualName("FlowRateConstraint__Line__$meta"))
-        for label in names(duals)[2:end]
-            mu = duals[!, label]
-            any(!iszero, mu) || continue
-            members =
-                endswith(meta, "_groups") ? _lmp_group_members(sys, label) : [label]
-            for (j, number) in enumerate(numbers)
-                row = sum(ptdf[m, number] for m in members)
-                congestion[:, j] .+= row .* mu
+# `true` when a limit row of a parallel group or series chain, which is no Line of the
+# system, has a nonzero dual in the solved model.
+function _lmp_aggregate_row_binds(model, sys::PSY.System)
+    container = IOM.get_optimization_container(model)
+    for key in _reference_keys(container, POM.FlowRateConstraint)
+        for ((name, _), con) in _constraint_cells(IOM.get_constraints(container)[key])
+            if isnothing(PSY.get_component(PSY.Line, sys, name)) &&
+               abs(JuMP.dual(con)) > 1e-7
+                return true
             end
         end
     end
-    return lambda, congestion
+    return false
 end
 
 lmp_sys = deepcopy(PSB.build_system(PSB.PSISystems, "modified_RTS_GMLC_DA_sys"))
-lmp_dir = _lmp_solve(lmp_sys)
+lmp_model, lmp_dir = _lmp_solve(lmp_sys)
 lmp_out = load_outputs(lmp_dir)
-lmp_ptdf = PNM.PTDF(lmp_sys)
 lmp_factors = load_network_factors(lmp_out)
-lmp_labels = sort!([
-    PSY.get_name(b) for b in PSY.get_components(PSY.ACBus, lmp_sys) if
-    PSY.get_number(b) in PA.PMC.get_bus_axis(lmp_factors)
-])
-lmp_lambda, lmp_congestion = _lmp_reference(lmp_out, lmp_sys, lmp_ptdf, lmp_labels)
+lmp_reference_prices = lmp_reference(lmp_model)
+lmp_labels = lmp_reference_prices.buses
+lmp_source = PA._DualSource("model", "dataset")
 
-@testset "the RTS solve has binding limits, including a merged group" begin
-    @test any(!iszero, lmp_congestion)
-    groups = PA.read_key_wide(lmp_out, PA.DualName("FlowRateConstraint__Line__lb_groups"))
-    @test any(c -> any(!iszero, groups[!, c]), names(groups)[2:end])
+@testset "the RTS solve has binding limits, including a parallel group" begin
+    @test any(!iszero, lmp_reference_prices.congestion)
+    @test _lmp_aggregate_row_binds(lmp_model, lmp_sys)
 end
 
 @testset "the energy part is the balance dual in USD/MWh" begin
     energy = read_lmp(lmp_out; component = :energy)
-    @test names(energy)[1] == DATETIME_COL
-    @test Set(names(energy)[2:end]) == Set(lmp_labels)
-    for l in lmp_labels
-        @test energy[!, l] ≈ lmp_lambda atol = 1e-9
+    @test names(energy) == [DATETIME_COL; lmp_labels]
+    for (j, l) in enumerate(lmp_labels)
+        @test energy[!, l] ≈ lmp_reference_prices.energy[:, j] atol = 1e-9
     end
 end
 
-@testset "the congestion part equals the dense PTDF reference" begin
+@testset "the congestion part equals the reference" begin
     congestion = read_lmp(lmp_out; component = :congestion)
     for (j, l) in enumerate(lmp_labels)
-        @test congestion[!, l] ≈ lmp_congestion[:, j] atol = 1e-6
+        @test congestion[!, l] ≈ lmp_reference_prices.congestion[:, j] atol = 1e-6
     end
     @test any(c -> any(!iszero, congestion[!, c]), lmp_labels)
     @test any(c -> all(iszero, congestion[!, c]), lmp_labels)
 end
 
-@testset "the total is energy plus congestion and equals the dense reference" begin
+@testset "the total is energy plus congestion and equals the reference" begin
     total = read_lmp(lmp_out)
     energy = read_lmp(lmp_out; component = :energy)
     congestion = read_lmp(lmp_out; component = :congestion)
     @test total[!, DATETIME_COL] == energy[!, DATETIME_COL]
     for (j, l) in enumerate(lmp_labels)
         @test total[!, l] ≈ energy[!, l] .+ congestion[!, l] atol = 1e-9
-        @test total[!, l] ≈ lmp_lambda .+ lmp_congestion[:, j] atol = 1e-6
+        @test total[!, l] ≈
+              lmp_reference_prices.energy[:, j] .+ lmp_reference_prices.congestion[:, j] atol =
+            1e-6
     end
 end
 
 @testset "the columns are the bus labels of the balance expression" begin
-    balance = PA.read_key_wide(lmp_out, PA.ExpressionName("ActivePowerBalance__ACBus"))
+    balance = PA._wide_frame(
+        lmp_out,
+        PA._select_dataset(lmp_out, PA.ExpressionName("ActivePowerBalance"), ["ACBus"]),
+        nothing,
+        nothing,
+    )
     @test Set(names(read_lmp(lmp_out))[2:end]) == Set(names(balance)[2:end])
 end
 
@@ -155,17 +134,40 @@ end
     @test read_lmp(lmp_out) == read_lmp(lmp_out; component = :total)
 end
 
-@testset "a limit label with no branch in the factor file raises" begin
-    @test_throws ArgumentError PA._limit_row(
-        lmp_factors, lmp_out, "FlowRateConstraint", "Line", "no_such_line",
+@testset "a row id with no branch in the factor data raises" begin
+    run = () -> PA._branch_arc(lmp_factors, lmp_source, 999999)
+    @test_throws ArgumentError run()
+    msg = _error_message(run)
+    @test occursin("999999", msg) && occursin("model model, dataset dataset", msg)
+    line = first(PSY.get_components(PSY.Line, lmp_sys))
+    @test PA._branch_arc(lmp_factors, lmp_source, IS.get_id(line)) ==
+          PA.PMC.get_branch_arc(lmp_factors, IS.get_id(line))
+end
+
+@testset "the members of an aggregate row must lie on one arc" begin
+    lines = collect(PSY.get_components(PSY.Line, lmp_sys))
+    arc_of = Dict(
+        IS.get_id(l) => PA.PMC.get_branch_arc(lmp_factors, IS.get_id(l)) for
+        l in lines if PA.PMC.has_branch(lmp_factors, IS.get_id(l))
     )
-    msg = _error_message(
-        () -> PA._limit_row(
-            lmp_factors, lmp_out, "FlowRateConstraint", "Line", "no_such_line",
-        ),
+    a, b = first(
+        (x, y) for x in keys(arc_of), y in keys(arc_of) if arc_of[x] != arc_of[y]
     )
-    @test occursin("no_such_line", msg)
-    @test occursin("model", msg)
+    run = () -> PA._aggregate_arc(lmp_factors, lmp_source, "split", [a, b])
+    @test_throws ArgumentError run()
+    msg = _error_message(run)
+    @test occursin("\"split\"", msg) && occursin("id $a", msg) && occursin("id $b", msg)
+    @test PA._aggregate_arc(lmp_factors, lmp_source, "one", [a, a]) == arc_of[a]
+    @test_throws ArgumentError PA._aggregate_arc(lmp_factors, lmp_source, "none", Int[])
+end
+
+@testset "a limit dual on axes with no row layout raises" begin
+    p = PA._PriceInputs(lmp_out)
+    frame = DataFrame(DATETIME_COL => [Dates.DateTime(2024)], "x" => [1.0])
+    axis = IS.LabelAxis("a", ["x"])
+    run = () -> PA._push_limit_rows!(PA._LimitRow[], p, lmp_source, frame, axis)
+    @test_throws ArgumentError run()
+    @test occursin("on the axes a", _error_message(run))
 end
 
 @testset "the balance entry is the one balance dual the model holds" begin
@@ -198,28 +200,28 @@ end
     out = load_outputs(
         write_synthetic_outputs(mktempdir(), lmp_small_sys; settings = _LMP_NODAL),
     )
-    @test_throws ArgumentError PA._congestion_matrix(out, 4)
-    @test occursin(
-        "FlowRateConstraint",
-        _error_message(() -> PA._congestion_matrix(out, 4)),
-    )
+    p = PA._PriceInputs(out, lmp_factors, Dict{Int, PSY.Component}())
+    run = () -> PA._congestion_matrix(p, DateTime[])
+    @test_throws ArgumentError run()
+    @test occursin("FlowRateConstraint", _error_message(run))
 end
 
 @testset "NaN duals raise" begin
-    frame = DataFrame(DATETIME_COL => [Dates.DateTime(2024)], "a" => [NaN])
-    @test_throws ArgumentError PA._check_finite(frame, "dataset", "model")
-    @test isnothing(
-        PA._check_finite(
-            DataFrame(DATETIME_COL => [Dates.DateTime(2024)], "a" => [1.0]),
-            "dataset",
-            "model",
-        ),
-    )
+    frame = DataFrame(DATETIME_COL => [Dates.DateTime(2024)], "a" => [NaN], "b" => [1.0])
+    run = () -> PA._row_duals(lmp_source, frame, 2)
+    @test_throws ArgumentError run()
+    @test occursin("row a", _error_message(run))
+    @test PA._row_duals(lmp_source, frame, 3) == [1.0]
 end
 
-@testset "limit duals of devices that are not AC branches are skipped" begin
-    @test PA._is_ac_branch_type("Line")
-    @test PA._is_ac_branch_type("TwoWindingTransformer")
-    @test !PA._is_ac_branch_type("TwoTerminalGenericHVDCLine")
-    @test PA._is_ac_branch_type("NoSuchType")
+@testset "limit duals of devices that are not AC branches add no row" begin
+    p = PA._PriceInputs(lmp_out)
+    rows = PA._LimitRow[]
+    dc = first(PSY.get_components(PSY.TwoTerminalGenericHVDCLine, lmp_sys))
+    PA._push_limit_row!(rows, p, lmp_source, 2, dc)
+    @test isempty(rows)
+    line = first(PSY.get_components(PSY.Line, lmp_sys))
+    PA._push_limit_row!(rows, p, lmp_source, 3, line)
+    @test only(rows) ==
+          PA._ArcRow(3, PA.PMC.get_branch_arc(lmp_factors, IS.get_id(line)))
 end

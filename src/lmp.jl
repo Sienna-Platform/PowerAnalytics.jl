@@ -5,16 +5,90 @@ const _POST_CONTINGENCY_ENTRY = "PostContingencyFlowRateConstraint"
 const _UNSUPPORTED_ENTRIES = ("OperationalFlowLimitConstraint",)
 const _LMP_COMPONENTS = (:total, :energy, :congestion, :contingency)
 
-# No dataset has these names, so the keys cannot collide with a dataset key.
-const _LMP_ENERGY_KEY = ("LMP", "Energy", "")
-const _LMP_CONGESTION_KEY = ("LMP", "Congestion", "")
-const _LMP_CONTINGENCY_KEY = ("LMP", "Contingency", "")
+# The wide-frame cache is keyed by dataset name, and a dataset name holds no slash, so these
+# keys cannot collide with a dataset's frame.
+const _LMP_ENERGY_KEY = "/LMP/Energy"
+const _LMP_CONGESTION_KEY = "/LMP/Congestion"
+const _LMP_CONTINGENCY_KEY = "/LMP/Contingency"
+
+const _WINDINGS = Dict(
+    "primary" => PMC.PRIMARY,
+    "secondary" => PMC.SECONDARY,
+    "tertiary" => PMC.TERTIARY,
+)
+
+const _MS_PER_HOUR = 3_600_000
+
+# The model and dataset of a dual, named in error messages.
+struct _DualSource
+    model::String
+    dataset::String
+end
+
+_DualSource(o::LoadedOutputs, d::IS.OutputDataset) =
+    _DualSource(get_model_name(o), IS.get_name(d))
+
+_where(source::_DualSource) = "model $(source.model), dataset $(source.dataset)"
+
+# What pricing a dual row needs: the outputs, their factor data, and the branches and
+# transmission interfaces of the system by id.
+struct _PriceInputs
+    outputs::LoadedOutputs
+    factors::PMC.BranchFactors
+    components::Dict{Int, PSY.Component}
+end
+
+function _PriceInputs(o::LoadedOutputs)
+    sys = IS.get_source_data(o)
+    components = Dict{Int, PSY.Component}()
+    for c in PSY.get_components(PSY.Branch, sys)
+        components[IS.get_id(c)] = c
+    end
+    for c in PSY.get_components(PSY.TransmissionInterface, sys)
+        components[IS.get_id(c)] = c
+    end
+    return _PriceInputs(o, load_network_factors(o), components)
+end
+
+# A row of a limit dual and the flow it bounds. `column` is the column of the row in the wide
+# frame of its dataset.
+abstract type _LimitRow end
+
+# A row on the flow of one arc of the factor data.
+struct _ArcRow <: _LimitRow
+    column::Int
+    arc::Int
+end
+
+# A row on the flow of a transmission interface.
+struct _InterfaceRow <: _LimitRow
+    column::Int
+    interface::PSY.TransmissionInterface
+end
+
+# A row on the flow of one arc after a registered outage.
+struct _ContingencyRow
+    column::Int
+    outage::Int
+    arc::Int
+end
+
+function _is_dual(d::IS.OutputDataset)
+    return get(IS.get_annotations(d), "container", "") == _container_name(DualName)
+end
 
 function _dual_datasets(model::IS.OutputsModel, entry_types)
     return [
         d for d in IS.get_datasets(model) if
-        IS.get_container(d) == "duals" && IS.get_entry_type(d) in entry_types
+        _is_dual(d) && IS.get_entry_type(d) in entry_types
     ]
+end
+
+function _entries_text(entries::Vector{String})
+    if isempty(entries)
+        return "none"
+    end
+    return join(entries, " and ")
 end
 
 function _pick_balance_entry(entry_types::Vector{String})
@@ -23,9 +97,8 @@ function _pick_balance_entry(entry_types::Vector{String})
         throw(
             ArgumentError(
                 "the model needs exactly one balance dual, one of " *
-                "$(join(_BALANCE_ENTRIES, ", ")). It has " *
-                (isempty(present) ? "none" : join(present, " and ")) *
-                ". Request the dual of the balance constraint when you build the model.",
+                "$(join(_BALANCE_ENTRIES, ", ")). It has $(_entries_text(present)). " *
+                "Request the dual of the balance constraint when you build the model.",
             ),
         )
     end
@@ -40,47 +113,573 @@ function _balance_entry(model::IS.OutputsModel)
     )
 end
 
-# The balance dual is one value per time step, in USD/MWh.
-function _energy_price(o::LoadedOutputs)
+# The balance dual: one row per subnetwork, whose members are the buses of the subnetwork.
+function _balance_rows(o::LoadedOutputs)
     entry = _balance_entry(get_model(o))
-    frame = _wide_frame(o, _find_dataset(o, entry * COMPONENT_NAME_DELIMITER * "System"),
-        nothing, nothing)
-    if DataFrames.ncol(frame) != 2
+    return entry,
+    _read_aggregate_rows(o, DualName(entry), SUBNETWORKS_AXIS, nothing, nothing)
+end
+
+# The non-time axes of `d`, in the order of the dataset axes.
+function _row_axes(model::IS.OutputsModel, d::IS.OutputDataset)
+    return IS.OutputAxis[
+        axis for axis in IS.get_dataset_axes(model, d) if !_is_time_axis(axis)
+    ]
+end
+
+_axis_data(o::LoadedOutputs, axis::IS.OutputAxis) =
+    IS.read_axis_data(get_reader(o), get_model_name(o), IS.axis_name(axis))
+
+_axes_text(axes) = join((IS.axis_name(a) for a in axes), ", ")
+
+# The column of the wide frame that holds row `k` of a dataset with one non-time axis.
+_frame_column(k::Int) = k + 1
+
+# The column of the wide frame that holds row `i` of the first non-time axis and row `j` of
+# the second, which has `n` rows. The second axis varies fastest, as `_column_names` orders it.
+_frame_column(i::Int, j::Int, n::Int) = 1 + j + (i - 1) * n
+
+# A dataset that is dense over two axes holds its fill value, NaN, at every step of a pair
+# that has no row.
+_is_fill(frame::DataFrame, column::Int) = all(isnan, frame[!, column])
+
+# The ids of the rows of the component axis `axis`: one row of the matrix per column of the
+# axis, one column per row.
+function _component_ids(
+    o::LoadedOutputs,
+    source::_DualSource,
+    axis::IS.ComponentAxis,
+    n_columns::Int,
+)
+    ids = IS.get_ids(_axis_data(o, axis))
+    if size(ids, 1) != n_columns
         throw(
             ArgumentError(
-                "model $(get_model_name(o)): the $entry dual has " *
-                "$(DataFrames.ncol(frame) - 1) columns, but a system balance has one",
+                "$(_where(source)): the component axis $(IS.axis_name(axis)) has " *
+                "$(size(ids, 1)) columns, but a row of this dual has $n_columns",
+            ),
+        )
+    end
+    return ids
+end
+
+function _component(p::_PriceInputs, source::_DualSource, id::Integer)
+    if !haskey(p.components, id)
+        throw(
+            ArgumentError(
+                "$(_where(source)): the row id $id names no branch or transmission " *
+                "interface of the system",
+            ),
+        )
+    end
+    return p.components[id]
+end
+
+function _arc_text(factors::PMC.BranchFactors, arcs)
+    axis = PMC.get_arc_axis(PMC.get_core(factors))
+    return "[" * join((string(axis[a]) for a in sort!(collect(arcs))), ", ") * "]"
+end
+
+# The arc of the branch `id`, which has two terminals.
+function _branch_arc(factors::PMC.BranchFactors, source::_DualSource, id::Integer)
+    if PMC.has_branch(factors, id)
+        return PMC.get_branch_arc(factors, id)
+    end
+    if any(w -> PMC.has_branch(factors, id, w), instances(PMC.Winding))
+        throw(
+            ArgumentError(
+                "$(_where(source)): the row of id $id is a three-winding transformer " *
+                "without a winding, so it bounds no one arc",
+            ),
+        )
+    end
+    throw(
+        ArgumentError(
+            "$(_where(source)): the branch with id $id has no row in the factor data, so " *
+            "its dual cannot be priced. A network reduction removed it, or it is not in " *
+            "service.",
+        ),
+    )
+end
+
+# The arc of the winding `label` of the three-winding transformer `id`.
+function _winding_arc(
+    factors::PMC.BranchFactors,
+    source::_DualSource,
+    id::Integer,
+    label::AbstractString,
+)
+    if !haskey(_WINDINGS, label)
+        throw(
+            ArgumentError(
+                "$(_where(source)): the winding label \"$label\" of id $id is not one of " *
+                "$(join(sort!(collect(keys(_WINDINGS))), ", "))",
+            ),
+        )
+    end
+    winding = _WINDINGS[label]
+    if !PMC.has_branch(factors, id, winding)
+        throw(
+            ArgumentError(
+                "$(_where(source)): the $label winding of the transformer with id $id " *
+                "has no row in the factor data, so its dual cannot be priced",
+            ),
+        )
+    end
+    return PMC.get_branch_arc(factors, id, winding)
+end
+
+# The arcs a member of an aggregate row can lie on: its own, or one per winding of a
+# three-winding transformer, since a winding stands for its transformer.
+function _member_arcs(factors::PMC.BranchFactors, id::Integer)
+    if PMC.has_branch(factors, id)
+        return Set{Int}([PMC.get_branch_arc(factors, id)])
+    end
+    return Set{Int}(
+        PMC.get_branch_arc(factors, id, w) for
+        w in instances(PMC.Winding) if PMC.has_branch(factors, id, w)
+    )
+end
+
+# The one arc of the members `ids` of the aggregate row `label`: a parallel group or a series
+# chain carries one flow.
+function _aggregate_arc(
+    factors::PMC.BranchFactors,
+    source::_DualSource,
+    label::AbstractString,
+    ids::AbstractVector{<:Integer},
+)
+    if isempty(ids)
+        throw(ArgumentError("$(_where(source)), row \"$label\": the row has no members"))
+    end
+    common = _member_arcs(factors, first(ids))
+    for id in ids
+        intersect!(common, _member_arcs(factors, id))
+    end
+    if length(common) != 1
+        members = join(
+            ("id $id on $(_arc_text(factors, _member_arcs(factors, id)))" for id in ids),
+            ", ",
+        )
+        throw(
+            ArgumentError(
+                "$(_where(source)), row \"$label\": the members do not lie on one arc of " *
+                "the factor data, so the row bounds no one flow. Members: $members",
+            ),
+        )
+    end
+    return only(common)
+end
+
+function _registered_outage(factors::PMC.BranchFactors, source::_DualSource, id::Integer)
+    if !PMC.has_registered_outage(factors, id)
+        throw(
+            ArgumentError(
+                "$(_where(source)): the row names outage $id, which the factor data does " *
+                "not register",
+            ),
+        )
+    end
+    return Int(id)
+end
+
+function _registered_contingency(
+    factors::PMC.BranchFactors,
+    source::_DualSource,
+    id::Int,
+)
+    contingency = PMC.registered_contingency(factors, id)
+    if PMC.is_islanding(contingency) && PMC.has_dist_slack(factors)
+        throw(
+            ArgumentError(
+                "$(_where(source)): outage $id splits the network into islands and the " *
+                "factor data holds a distributed slack, so its rows cannot be priced",
+            ),
+        )
+    end
+    return contingency
+end
+
+# LIMIT ROWS: a component axis of branches or interfaces, the `branch_aggregates` axis, or a
+# component axis of three-winding transformers by a label axis of their windings.
+function _push_limit_rows!(
+    ::Vector{_LimitRow},
+    ::_PriceInputs,
+    source::_DualSource,
+    ::DataFrame,
+    axes::IS.OutputAxis...,
+)
+    throw(
+        ArgumentError(
+            "$(_where(source)): a limit dual on the axes $(_axes_text(axes)) cannot be " *
+            "priced. A limit dual has one row per branch or interface, per " *
+            "$BRANCH_AGGREGATES_AXIS row, or per winding of a three-winding transformer.",
+        ),
+    )
+end
+
+function _push_limit_rows!(
+    rows::Vector{_LimitRow},
+    p::_PriceInputs,
+    source::_DualSource,
+    ::DataFrame,
+    axis::IS.ComponentAxis,
+)
+    ids = _component_ids(p.outputs, source, axis, 1)
+    for k in axes(ids, 2)
+        _push_limit_row!(
+            rows,
+            p,
+            source,
+            _frame_column(k),
+            _component(p, source, ids[1, k]),
+        )
+    end
+    return
+end
+
+function _push_limit_rows!(
+    rows::Vector{_LimitRow},
+    p::_PriceInputs,
+    source::_DualSource,
+    ::DataFrame,
+    axis::IS.AggregateAxis,
+)
+    data = _axis_data(p.outputs, axis)
+    for (k, label) in enumerate(IS.get_labels(data))
+        arc = _aggregate_arc(p.factors, source, label, IS.get_member_ids(data, k))
+        push!(rows, _ArcRow(_frame_column(k), arc))
+    end
+    return
+end
+
+function _push_limit_rows!(
+    rows::Vector{_LimitRow},
+    p::_PriceInputs,
+    source::_DualSource,
+    frame::DataFrame,
+    axis::IS.ComponentAxis,
+    windings::IS.LabelAxis,
+)
+    ids = _component_ids(p.outputs, source, axis, 1)
+    labels = IS.get_labels(windings)
+    for i in axes(ids, 2), (j, label) in enumerate(labels)
+        column = _frame_column(i, j, length(labels))
+        _is_fill(frame, column) && continue
+        push!(rows, _ArcRow(column, _winding_arc(p.factors, source, ids[1, i], label)))
+    end
+    return
+end
+
+# The limit of a branch that is not an AC branch, such as a DC line, has no load in its
+# right-hand side, so its dual adds nothing to the prices.
+_push_limit_row!(
+    ::Vector{_LimitRow},
+    ::_PriceInputs,
+    ::_DualSource,
+    ::Int,
+    ::PSY.Component,
+) =
+    nothing
+
+function _push_limit_row!(
+    rows::Vector{_LimitRow},
+    p::_PriceInputs,
+    source::_DualSource,
+    column::Int,
+    branch::PSY.ACTransmission,
+)
+    push!(rows, _ArcRow(column, _branch_arc(p.factors, source, IS.get_id(branch))))
+    return
+end
+
+function _push_limit_row!(
+    rows::Vector{_LimitRow},
+    ::_PriceInputs,
+    ::_DualSource,
+    column::Int,
+    interface::PSY.TransmissionInterface,
+)
+    push!(rows, _InterfaceRow(column, interface))
+    return
+end
+
+# POST-CONTINGENCY ROWS: a component axis of (outage, branch) pairs, an outage component axis
+# by the `branch_aggregates` axis, or a component axis of (outage, three-winding transformer)
+# pairs by a label axis of the windings. Each pair holds the outage first.
+function _push_contingency_rows!(
+    ::Vector{_ContingencyRow},
+    ::_PriceInputs,
+    source::_DualSource,
+    ::DataFrame,
+    axes::IS.OutputAxis...,
+)
+    throw(
+        ArgumentError(
+            "$(_where(source)): a post-contingency dual on the axes $(_axes_text(axes)) " *
+            "cannot be priced. A post-contingency dual has one row per outage and branch, " *
+            "per outage and $BRANCH_AGGREGATES_AXIS row, or per outage and winding of a " *
+            "three-winding transformer.",
+        ),
+    )
+end
+
+function _push_contingency_rows!(
+    rows::Vector{_ContingencyRow},
+    p::_PriceInputs,
+    source::_DualSource,
+    ::DataFrame,
+    axis::IS.ComponentAxis,
+)
+    ids = _component_ids(p.outputs, source, axis, 2)
+    for k in axes(ids, 2)
+        outage = _registered_outage(p.factors, source, ids[1, k])
+        arc = _branch_arc(p.factors, source, ids[2, k])
+        push!(rows, _ContingencyRow(_frame_column(k), outage, arc))
+    end
+    return
+end
+
+function _push_contingency_rows!(
+    rows::Vector{_ContingencyRow},
+    p::_PriceInputs,
+    source::_DualSource,
+    frame::DataFrame,
+    axis::IS.ComponentAxis,
+    aggregates::IS.AggregateAxis,
+)
+    ids = _component_ids(p.outputs, source, axis, 1)
+    data = _axis_data(p.outputs, aggregates)
+    labels = IS.get_labels(data)
+    arcs = [
+        _aggregate_arc(p.factors, source, label, IS.get_member_ids(data, j)) for
+        (j, label) in enumerate(labels)
+    ]
+    for i in axes(ids, 2)
+        outage = _registered_outage(p.factors, source, ids[1, i])
+        for j in eachindex(labels)
+            column = _frame_column(i, j, length(labels))
+            _is_fill(frame, column) && continue
+            push!(rows, _ContingencyRow(column, outage, arcs[j]))
+        end
+    end
+    return
+end
+
+function _push_contingency_rows!(
+    rows::Vector{_ContingencyRow},
+    p::_PriceInputs,
+    source::_DualSource,
+    frame::DataFrame,
+    axis::IS.ComponentAxis,
+    windings::IS.LabelAxis,
+)
+    ids = _component_ids(p.outputs, source, axis, 2)
+    labels = IS.get_labels(windings)
+    for i in axes(ids, 2)
+        outage = _registered_outage(p.factors, source, ids[1, i])
+        for (j, label) in enumerate(labels)
+            column = _frame_column(i, j, length(labels))
+            _is_fill(frame, column) && continue
+            arc = _winding_arc(p.factors, source, ids[2, i], label)
+            push!(rows, _ContingencyRow(column, outage, arc))
+        end
+    end
+    return
+end
+
+# The shift factors of the flow a row bounds, in the order of the bus axis.
+_factor_row(p::_PriceInputs, ::_DualSource, row::_ArcRow, ::Dict) =
+    PMC.arc_ptdf_row(p.factors, row.arc)
+
+function _factor_row(p::_PriceInputs, source::_DualSource, row::_InterfaceRow, ::Dict)
+    return _interface_row(p, source, row.interface)
+end
+
+function _factor_row(
+    p::_PriceInputs,
+    source::_DualSource,
+    row::_ContingencyRow,
+    contingencies::Dict{Int, PMC.RegisteredContingency},
+)
+    contingency = get!(contingencies, row.outage) do
+        _registered_contingency(p.factors, source, row.outage)
+    end
+    return PMC.post_contingency_arc_row(p.factors, row.arc, contingency)
+end
+
+_check_row_live(::Vector{Float64}, ::_DualSource, ::_LimitRow, ::String) = nothing
+
+# An outage that removes the monitored branch, or leaves no bus able to carry its flow,
+# gives a zero row, so a dual on it cannot come from a solved model.
+function _check_row_live(
+    factors::Vector{Float64},
+    source::_DualSource,
+    row::_ContingencyRow,
+    label::String,
+)
+    if all(iszero, factors)
+        throw(
+            ArgumentError(
+                "$(_where(source)), row $label: the row has a dual but a zero shift factor " *
+                "row under outage $(row.outage): the outage removes the branch, or no bus " *
+                "can carry its flow",
+            ),
+        )
+    end
+    return
+end
+
+function _interface_row(
+    p::_PriceInputs,
+    source::_DualSource,
+    interface::PSY.TransmissionInterface,
+)
+    directions = PSY.get_direction_mapping(interface)
+    if isempty(directions)
+        throw(
+            ArgumentError(
+                "$(_where(source)): interface \"$(PSY.get_name(interface))\" has no " *
+                "direction mapping, so its dual cannot be priced",
+            ),
+        )
+    end
+    row = zeros(length(PMC.get_bus_axis(p.factors)))
+    sys = IS.get_source_data(p.outputs)
+    for member in PSY.get_contributing_devices(sys, interface)
+        _add_interface_member!(row, p.factors, source, interface, directions, member)
+    end
+    return row
+end
+
+function _add_interface_member!(
+    row::Vector{Float64},
+    factors::PMC.BranchFactors,
+    source::_DualSource,
+    interface::PSY.TransmissionInterface,
+    directions::AbstractDict,
+    branch::PSY.ACTransmission,
+)
+    name = PSY.get_name(branch)
+    if !haskey(directions, name)
+        throw(
+            ArgumentError(
+                "$(_where(source)): interface \"$(PSY.get_name(interface))\" has no " *
+                "direction for its member \"$name\", so its dual cannot be priced",
+            ),
+        )
+    end
+    id = IS.get_id(branch)
+    _branch_arc(factors, source, id)
+    row .+= directions[name] .* PMC.branch_ptdf_row(factors, id)
+    return
+end
+
+function _add_interface_member!(
+    ::Vector{Float64},
+    ::PMC.BranchFactors,
+    source::_DualSource,
+    interface::PSY.TransmissionInterface,
+    ::AbstractDict,
+    member::PSY.Component,
+)
+    throw(
+        ArgumentError(
+            "$(_where(source)): interface \"$(PSY.get_name(interface))\" has the member " *
+            "$(nameof(typeof(member))) \"$(PSY.get_name(member))\", which is not an AC " *
+            "branch, so its flow has no row in the factor data",
+        ),
+    )
+end
+
+# The duals of the row in `column`. Every row of a dataset holds a dual at every step.
+function _row_duals(source::_DualSource, frame::DataFrame, column::Int)
+    mu = frame[!, column]
+    if any(isnan, mu)
+        throw(
+            ArgumentError(
+                "$(_where(source)), row $(names(frame)[column]): the dual has NaN values. " *
+                "Prices need every dual of a row.",
+            ),
+        )
+    end
+    return mu
+end
+
+_push_step!(::Vector{Dates.Millisecond}, ::IS.OutputAxis) = nothing
+
+function _push_step!(
+    steps::Vector{Dates.Millisecond},
+    axis::Union{IS.TimeAxis, IS.HorizonAxis},
+)
+    push!(steps, IS.get_resolution(axis))
+    return
+end
+
+# The length in hours of a step of `d`. The objective of a model weighs the cost of a power
+# by the step length, so a dual of a power row is per step, and dividing it by the step
+# length gives a price per hour.
+function _step_hours(o::LoadedOutputs, d::IS.OutputDataset, source::_DualSource)
+    steps = Dates.Millisecond[]
+    for axis in IS.get_dataset_axes(get_model(o), d)
+        _push_step!(steps, axis)
+    end
+    if length(steps) != 1
+        throw(
+            ArgumentError(
+                "$(_where(source)): the dual has no one time or horizon axis, so the " *
+                "length of its step is unknown",
+            ),
+        )
+    end
+    return Dates.value(only(steps)) / _MS_PER_HOUR
+end
+
+# The full wide frame of the dual `d`, which must have the time steps `times`.
+function _dual_frame(o::LoadedOutputs, d::IS.OutputDataset, source::_DualSource, times)
+    frame = _wide_frame(o, d, nothing, nothing)
+    if frame[!, DATETIME_COL] != times
+        throw(
+            ArgumentError(
+                "$(_where(source)): the dual has $(DataFrames.nrow(frame)) time steps " *
+                "that differ from the $(length(times)) steps of the balance dual",
             ),
         )
     end
     return frame
 end
 
-function _check_finite(frame::DataFrame, dataset::String, model::String)
-    for label in names(frame)[2:end]
-        if any(isnan, frame[!, label])
-            throw(
-                ArgumentError(
-                    "model $model: the dual $label of dataset $dataset has NaN values. " *
-                    "Prices need every dual to be written.",
-                ),
-            )
-        end
+# Add the shift factor row of each row of `rows`, times its dual, to `prices`.
+function _add_rows!(
+    prices::Matrix{Float64},
+    p::_PriceInputs,
+    source::_DualSource,
+    frame::DataFrame,
+    rows::Vector,
+    step_hours::Float64,
+    contingencies::Dict{Int, PMC.RegisteredContingency},
+)
+    for row in rows
+        mu = _row_duals(source, frame, row.column)
+        all(iszero, mu) && continue
+        factors = _factor_row(p, source, row, contingencies)
+        _check_row_live(factors, source, row, names(frame)[row.column])
+        prices .+= factors * (mu ./ step_hours)'
     end
     return
 end
 
 function _check_no_unsupported_duals(o::LoadedOutputs)
     for d in _dual_datasets(get_model(o), _UNSUPPORTED_ENTRIES)
+        source = _DualSource(o, d)
         frame = _wide_frame(o, d, nothing, nothing)
-        _check_finite(frame, IS.dataset_name(d), get_model_name(o))
-        for label in names(frame)[2:end]
-            if any(!iszero, frame[!, label])
+        for column in 2:DataFrames.ncol(frame)
+            if any(x -> !isnan(x) && !iszero(x), frame[!, column])
                 throw(
                     ArgumentError(
-                        "model $(get_model_name(o)) has a binding $(IS.get_entry_type(d)) " *
-                        "row ($label in $(IS.dataset_name(d))). Prices with " *
-                        "operational limit rows are not supported.",
+                        "$(_where(source)), row $(names(frame)[column]): the model has a " *
+                        "binding $(IS.get_entry_type(d)) row. Prices with operational " *
+                        "limit rows are not supported.",
                     ),
                 )
             end
@@ -105,95 +704,12 @@ function _check_post_contingency_duals_present(o::LoadedOutputs, factors::PMC.Br
     return
 end
 
-# Limit duals of devices that are not AC branches (such as DC ties) add no shift factor row.
-function _is_ac_branch_type(name::String)
-    sym = Symbol(name)
-    return !isdefined(PSY, sym) ||
-           !(getfield(PSY, sym) isa Type) ||
-           getfield(PSY, sym) <: PSY.ACTransmission
-end
-
-function _interface_row(
-    factors::PMC.BranchFactors,
-    o::LoadedOutputs,
-    label::String,
-)
-    sys = IS.get_source_data(o)
-    interface = PSY.get_component(PSY.TransmissionInterface, sys, label)
-    if isnothing(interface)
-        throw(
-            ArgumentError(
-                "model $(get_model_name(o)): the limit label \"$label\" names no " *
-                "TransmissionInterface of the system",
-            ),
-        )
-    end
-    directions = PSY.get_direction_mapping(interface)
-    contributing =
-        String[PSY.get_name(b) for b in PSY.get_contributing_devices(sys, interface)]
-    if isempty(directions) || !issubset(contributing, keys(directions))
-        throw(
-            ArgumentError(
-                "model $(get_model_name(o)): interface \"$label\" has no direction for " *
-                "every contributing branch, so its dual cannot be priced",
-            ),
-        )
-    end
-    row = zeros(length(PMC.get_bus_axis(factors)))
-    for (member, direction) in directions
-        branch = PSY.get_component(PSY.ACTransmission, sys, member)
-        if isnothing(branch) || branch isa PSY.ThreeWindingTransformer
-            throw(
-                ArgumentError(
-                    "model $(get_model_name(o)): interface \"$label\" has the member " *
-                    "\"$member\", which is not a branch with two terminals",
-                ),
-            )
-        end
-        try
-            row .+= direction .* PMC.branch_ptdf_row(factors, IS.get_id(branch))
-        catch e
-            e isa ErrorException || rethrow()
-            throw(
-                ArgumentError(
-                    "model $(get_model_name(o)): interface \"$label\" has the member " *
-                    "\"$member\", which has no row in the factor data",
-                ),
-            )
-        end
-    end
-    return row
-end
-
-# The shift factors of the flow a limit dual belongs to, in the order of the bus axis.
-function _limit_row(
-    factors::PMC.BranchFactors,
-    o::LoadedOutputs,
-    entry_type::String,
-    component_type::String,
-    label::String,
-)
-    if entry_type == "InterfaceFlowLimit"
-        return _interface_row(factors, o, label)
-    end
-    arc = try
-        PMC.get_branch_arc(factors, component_type, label)
-    catch e
-        e isa ErrorException || rethrow()
-        throw(
-            ArgumentError(
-                "model $(get_model_name(o)): the limit label \"$label\" of $entry_type " *
-                "names no $component_type in the factor data, so its dual cannot be priced",
-            ),
-        )
-    end
-    return PMC.arc_ptdf_row(factors, arc)
-end
-
 # Congestion (USD/MWh) by bus-axis position and time step: the sum over limit rows of the
 # shift factor row times the lower and upper bound duals.
-function _congestion_matrix(o::LoadedOutputs, n_times::Int)
-    datasets = _dual_datasets(get_model(o), _LIMIT_ENTRIES)
+function _congestion_matrix(p::_PriceInputs, times)
+    o = p.outputs
+    model = get_model(o)
+    datasets = _dual_datasets(model, _LIMIT_ENTRIES)
     if isempty(datasets)
         throw(
             ArgumentError(
@@ -203,247 +719,171 @@ function _congestion_matrix(o::LoadedOutputs, n_times::Int)
         )
     end
     _check_no_unsupported_duals(o)
-    factors = load_network_factors(o)
-    _check_post_contingency_duals_present(o, factors)
-    congestion = zeros(length(PMC.get_bus_axis(factors)), n_times)
+    _check_post_contingency_duals_present(o, p.factors)
+    congestion = zeros(length(PMC.get_bus_axis(p.factors)), length(times))
+    contingencies = Dict{Int, PMC.RegisteredContingency}()
     for d in datasets
-        if IS.get_entry_type(d) == "FlowRateConstraint" &&
-           !_is_ac_branch_type(IS.get_component_type(d))
-            continue
-        end
-        frame = _wide_frame(o, d, nothing, nothing)
-        _check_finite(frame, IS.dataset_name(d), get_model_name(o))
-        if DataFrames.nrow(frame) != n_times
-            throw(
-                ArgumentError(
-                    "model $(get_model_name(o)): dataset $(IS.dataset_name(d)) has " *
-                    "$(DataFrames.nrow(frame)) time steps, but the balance dual has $n_times",
-                ),
-            )
-        end
-        for label in names(frame)[2:end]
-            mu = frame[!, label]
-            all(iszero, mu) && continue
-            row = _limit_row(
-                factors, o, IS.get_entry_type(d), IS.get_component_type(d), label,
-            )
-            congestion .+= row * mu'
-        end
+        source = _DualSource(o, d)
+        frame = _dual_frame(o, d, source, times)
+        rows = _LimitRow[]
+        _push_limit_rows!(rows, p, source, frame, _row_axes(model, d)...)
+        _add_rows!(
+            congestion, p, source, frame, rows, _step_hours(o, d, source), contingencies,
+        )
     end
     return congestion
 end
 
-# A post-contingency label is "<outage id>__<monitored branch name>".
-function _parse_contingency_label(label::AbstractString)
-    parts = split(label, "__"; limit = 2)
-    id = length(parts) == 2 ? tryparse(Int, parts[1]) : nothing
-    if isnothing(id) || isempty(parts[2])
-        throw(
-            ArgumentError(
-                "the post-contingency label \"$label\" is not \"<outage id>__<branch name>\"",
-            ),
-        )
-    end
-    return (id, String(parts[2]))
-end
-
-# The dataset names the type of the outaged devices, so the monitored branch can be of any type.
-# A group of parallel branches of two types is listed under each of its types, with one arc.
-function _monitored_arc(found::Vector{Pair{String, Int}}, name::String, model::String)
-    arcs = unique(last.(found))
-    if isempty(found)
-        throw(
-            ArgumentError(
-                "model $model: the monitored branch \"$name\" of a post-contingency row " *
-                "is in no branch type of the factor data",
-            ),
-        )
-    elseif length(arcs) > 1
-        throw(
-            ArgumentError(
-                "model $model: the monitored branch name \"$name\" is shared by the types " *
-                "$(join(first.(found), ", ")), so its post-contingency row is ambiguous",
-            ),
-        )
-    end
-    return only(arcs)
-end
-
-# True the first time `key` is seen. The same row can be written in the datasets of two outaged
-# types; it must hold the same duals each time and counts once.
-function _first_sighting!(
-    seen::Dict{Tuple{String, Int, String}, Vector{Float64}},
-    key::Tuple{String, Int, String},
-    mu::Vector{Float64},
-    model::String,
-    label::String,
-)
-    if !haskey(seen, key)
-        seen[key] = copy(mu)
-        return true
-    end
-    if !isapprox(seen[key], mu; rtol = 1e-9, atol = 1e-12)
-        throw(
-            ArgumentError(
-                "model $model: the post-contingency row $label is written twice with " *
-                "different duals, so it cannot be priced",
-            ),
-        )
-    end
-    return false
-end
-
-function _check_row_live(row::Vector{Float64}, id::Int, monitored::String, model::String)
-    if all(iszero, row)
-        throw(
-            ArgumentError(
-                "model $model: the post-contingency row of branch \"$monitored\" under " *
-                "outage $id has a dual but a zero shift factor row: the outage removes the " *
-                "branch, or no bus can carry its flow",
-            ),
-        )
-    end
-    return
-end
-
-function _post_contingency_row(
-    factors::PMC.BranchFactors,
-    o::LoadedOutputs,
-    contingencies::Dict{Int, PMC.RegisteredContingency},
-    id::Int,
-    monitored::String,
-)
-    model = get_model_name(o)
-    if !PMC.has_registered_outage(factors, id)
-        throw(
-            ArgumentError(
-                "model $model: the post-contingency label names outage $id, which the " *
-                "factor data does not register",
-            ),
-        )
-    end
-    arc = _monitored_arc(PMC.find_branch_arcs(factors, monitored), monitored, model)
-    contingency = get!(() -> PMC.registered_contingency(factors, id), contingencies, id)
-    try
-        return PMC.post_contingency_arc_row(factors, arc, contingency)
-    catch e
-        e isa ErrorException || rethrow()
-        throw(
-            ArgumentError(
-                "model $model: the post-contingency row of \"$monitored\" under outage " *
-                "$id cannot be priced: $(e.msg)",
-            ),
-        )
-    end
-end
-
 # Contingency congestion (USD/MWh) by bus-axis position and time step: the sum over the
 # post-contingency rows of their shift factor row times the lower and upper bound duals.
-function _contingency_matrix(o::LoadedOutputs, n_times::Int)
-    factors = load_network_factors(o)
-    _check_post_contingency_duals_present(o, factors)
-    contingency = zeros(length(PMC.get_bus_axis(factors)), n_times)
+function _contingency_matrix(p::_PriceInputs, times)
+    o = p.outputs
+    model = get_model(o)
+    _check_post_contingency_duals_present(o, p.factors)
+    contingency = zeros(length(PMC.get_bus_axis(p.factors)), length(times))
     contingencies = Dict{Int, PMC.RegisteredContingency}()
-    seen = Dict{Tuple{String, Int, String}, Vector{Float64}}()
-    model = get_model_name(o)
-    for d in _dual_datasets(get_model(o), (_POST_CONTINGENCY_ENTRY,))
-        frame = _wide_frame(o, d, nothing, nothing)
-        _check_finite(frame, IS.dataset_name(d), model)
-        if DataFrames.nrow(frame) != n_times
-            throw(
-                ArgumentError(
-                    "model $model: dataset $(IS.dataset_name(d)) has " *
-                    "$(DataFrames.nrow(frame)) time steps, but the balance dual has $n_times",
-                ),
-            )
-        end
-        meta = IS.get_meta(d)
-        for label in names(frame)[2:end]
-            mu = Vector{Float64}(frame[!, label])
-            (id, monitored) = _parse_contingency_label(label)
-            key = (meta, id, monitored)
-            _first_sighting!(seen, key, mu, model, label) || continue
-            all(iszero, mu) && continue
-            row = _post_contingency_row(factors, o, contingencies, id, monitored)
-            _check_row_live(row, id, monitored, model)
-            contingency .+= row * mu'
-        end
+    for d in _dual_datasets(model, (_POST_CONTINGENCY_ENTRY,))
+        source = _DualSource(o, d)
+        frame = _dual_frame(o, d, source, times)
+        rows = _ContingencyRow[]
+        _push_contingency_rows!(rows, p, source, frame, _row_axes(model, d)...)
+        _add_rows!(
+            contingency, p, source, frame, rows, _step_hours(o, d, source), contingencies,
+        )
     end
     return contingency
 end
 
-function _bus_label(o::LoadedOutputs, sys::PSY.System, number::Int)
-    bus = PSY.get_bus(sys, number)
-    if isnothing(bus)
-        throw(
-            ArgumentError(
-                "model $(get_model_name(o)): the factor data has bus $number, " *
-                "which is not a bus of the system",
-            ),
-        )
-    end
-    return PSY.get_name(bus)
-end
-
-function _bus_labels(o::LoadedOutputs, factors::PMC.BranchFactors)
+function _factor_buses(o::LoadedOutputs, factors::PMC.BranchFactors)
     sys = IS.get_source_data(o)
-    return String[_bus_label(o, sys, n) for n in PMC.get_bus_axis(factors)]
+    buses = PSY.ACBus[]
+    for number in PMC.get_bus_axis(factors)
+        bus = PSY.get_bus(sys, number)
+        if isnothing(bus)
+            throw(
+                ArgumentError(
+                    "model $(get_model_name(o)): the factor data has bus $number, " *
+                    "which is not a bus of the system",
+                ),
+            )
+        end
+        push!(buses, bus)
+    end
+    return buses
 end
 
-function _bus_frame(times, values::Matrix{Float64}, labels::Vector{String})
-    df = DataFrame(permutedims(values), labels; copycols = false)
+# The balance dual (USD/MWh) by bus and time step: each bus takes the row of its subnetwork.
+function _energy_matrix(
+    o::LoadedOutputs,
+    entry::String,
+    balance::NamedTuple,
+    buses::Vector{PSY.ACBus},
+)
+    row_of = Dict{Int64, String}()
+    for (label, ids) in balance.members, id in ids
+        if haskey(row_of, id)
+            throw(
+                ArgumentError(
+                    "model $(get_model_name(o)): the bus with id $id is a member of the " *
+                    "$entry rows $(row_of[id]) and $label",
+                ),
+            )
+        end
+        row_of[id] = label
+    end
+    energy = zeros(length(buses), DataFrames.nrow(balance.frame))
+    for (i, bus) in enumerate(buses)
+        id = IS.get_id(bus)
+        if !haskey(row_of, id)
+            rows = join(sort!(collect(keys(balance.members))), ", ")
+            throw(
+                ArgumentError(
+                    "model $(get_model_name(o)): bus $(PSY.get_name(bus)) (number " *
+                    "$(PSY.get_number(bus)), id $id) of the factor data is a member of no " *
+                    "$entry row. The rows are $rows.",
+                ),
+            )
+        end
+        label = row_of[id]
+        d = _find_dataset(o, balance.datasets[label])
+        source = _DualSource(o, d)
+        mu = _row_duals(source, balance.frame, DataFrames.columnindex(balance.frame, label))
+        energy[i, :] .= mu ./ _step_hours(o, d, source)
+    end
+    return energy
+end
+
+function _bus_frame(times, values::Matrix{Float64}, buses::Vector{PSY.ACBus})
+    df = DataFrame(permutedims(values), PSY.get_name.(buses); copycols = false)
     DataFrames.insertcols!(df, 1, DATETIME_COL => times)
     return df
 end
 
 function _energy_frame(o::LoadedOutputs)
-    price = _energy_price(o)
-    labels = _bus_labels(o, load_network_factors(o))
-    values = repeat(permutedims(Vector{Float64}(price[!, 2])), length(labels), 1)
-    return _bus_frame(price[!, DATETIME_COL], values, labels)
+    factors = load_network_factors(o)
+    entry, balance = _balance_rows(o)
+    buses = _factor_buses(o, factors)
+    values = _energy_matrix(o, entry, balance, buses)
+    return _bus_frame(balance.frame[!, DATETIME_COL], values, buses)
 end
 
 function _congestion_frame(o::LoadedOutputs)
-    price = _energy_price(o)
-    labels = _bus_labels(o, load_network_factors(o))
-    values = _congestion_matrix(o, DataFrames.nrow(price))
-    return _bus_frame(price[!, DATETIME_COL], values, labels)
+    p = _PriceInputs(o)
+    times = last(_balance_rows(o)).frame[!, DATETIME_COL]
+    return _bus_frame(times, _congestion_matrix(p, times), _factor_buses(o, p.factors))
 end
 
 function _contingency_frame(o::LoadedOutputs)
-    price = _energy_price(o)
-    labels = _bus_labels(o, load_network_factors(o))
-    values = _contingency_matrix(o, DataFrames.nrow(price))
-    return _bus_frame(price[!, DATETIME_COL], values, labels)
+    p = _PriceInputs(o)
+    times = last(_balance_rows(o)).frame[!, DATETIME_COL]
+    return _bus_frame(times, _contingency_matrix(p, times), _factor_buses(o, p.factors))
 end
 
-function _lmp_part(o::LoadedOutputs, key, build)
+function _lmp_part(o::LoadedOutputs, key::String, build)
     return get!(() -> build(o), _get_wide_frames(o), key)
 end
 
 """
 Read the locational marginal prices of the model of `o` in USD/MWh, as a wide `DataFrame`:
-`$DATETIME_COL` plus one column per bus of the factor data, named by the bus label.
+`$DATETIME_COL` plus one column per bus of the factor data, in the order of its bus axis,
+named by the bus name.
 
 `component` selects the part:
 - `:total` (default): energy plus congestion plus contingency;
-- `:energy`: the balance dual, the same in every column. It reads no limit duals;
-- `:congestion`: the sum over binding limit rows of the shift factor row times the dual;
-- `:contingency`: the same sum over the post-contingency rows, whose labels are
-  `<outage id>__<monitored branch>`. Each row uses the shift factors of the network after that
-  outage. It is zero when the model has no post-contingency rows.
+- `:energy`: the balance dual of the subnetwork of each bus. It reads no limit duals;
+- `:congestion`: the sum over the limit rows of the shift factor row of the flow each bounds
+  times its dual;
+- `:contingency`: the same sum over the post-contingency rows. Each row uses the shift factors
+  of the network after its outage. It is zero when the model has no post-contingency rows.
 
-Prices are at the reference bus of the factor data, so congestion is zero there unless the
-factor data holds a distributed slack. Duals keep the
-sign the solver gave them. The model must hold the balance dual and the duals of its branch
-limits. The model must request the duals of every branch type whose limits can bind: a limit without
-a stored dual is not priced, and nothing detects its absence. A binding row that cannot be
-priced raises `ArgumentError`, as does a model with a binding operational limit, a NaN dual, a
-post-contingency label of an unregistered outage, a monitored name that no branch, or branches
-of several types with different arcs, have, or factor data that registers outages without their
-duals. The label, outage and name checks apply to `:contingency` and `:total`; the check for
-registered outages without duals applies to every part but `:energy`. A window (`start_time`, `len`) slices the full-horizon result,
-which is computed once per `o` for each part.
+The balance dual has one row per subnetwork on the `$SUBNETWORKS_AXIS` aggregate axis. A limit
+dual has one row per branch or transmission interface on a component axis, per parallel group
+or series chain on the `$BRANCH_AGGREGATES_AXIS` aggregate axis, or per winding of a
+three-winding transformer. A post-contingency dual has one row per pair of an outage and a
+monitored branch, parallel group, series chain, or winding; a pair with no row holds the fill
+value NaN and is skipped. Rows are matched to the factor data by the ids of their components
+and members, never by their labels. The members of a parallel group or series chain must lie
+on one arc. Every dataset of a dual entry type counts, whatever its qualifiers, so both bounds
+of a limit add their duals.
+
+A stored dual is in USD per per-unit power per model step. The read divides it by the base
+power and by the step length in hours, so the prices are USD/MWh at any resolution. Prices
+are at the reference bus of the factor data, so congestion is zero there unless the factor
+data holds a distributed slack. Duals keep the sign the solver gave them. The limit duals of
+a branch that is not an AC branch, such as a DC line, add nothing, since no load is in the
+right-hand side of their rows.
+
+The model must hold the balance dual and the duals of its branch limits, and must request the
+duals of every branch type whose limits can bind: a limit without a stored dual is not priced,
+and nothing detects its absence. Throw `ArgumentError` for a binding operational limit, a NaN
+dual on a row, a row whose branch or winding has no row in the factor data, a parallel group
+or series chain whose members lie on no one arc, a post-contingency row of an outage the factor
+data does not register, a binding post-contingency row with a zero shift factor row, a dual on
+axes no row layout above describes, or factor data that registers outages without their duals.
+The checks of the limit duals apply to `:congestion` and `:total`, those of the
+post-contingency duals to `:contingency` and `:total`; the check for registered outages without
+duals applies to every part but `:energy`. A window (`start_time`, `len`) slices the
+full-horizon result, which is computed once per `o` for each part.
 
 See also: [`load_network_factors`](@ref)
 """
