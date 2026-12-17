@@ -469,7 +469,10 @@ function write_multi_axis_outputs(
     model = IS.OutputsModel(;
         name = "model", model_type = model_type, source_data_uuid = uuid,
         supports_realized_values_post_calculation = false,
-        settings = Dict{String, Any}("base_power" => FIXTURE_BASE_POWER),
+        settings = Dict{String, Any}(
+            "base_power" => FIXTURE_BASE_POWER,
+            "network_resolution" => "nodal",
+        ),
         axes = all_axes, datasets = [dataset],
         tables = [
             IS.OutputTable(

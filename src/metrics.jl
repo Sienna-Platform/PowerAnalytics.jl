@@ -25,8 +25,8 @@ using PowerAnalytics.Metrics
 calc_active_power(make_selector(RenewableDispatch), outputs)
 
 # Call the built-in `Metric` `calc_system_slack_up` on a `ComponentSelector` for the members
-# that index the slack variable: the reference buses under a bus-balance network model, or
-# the `Area`s under an area-balance network model. There is no default selector.
+# that index the slack variable: the reference bus of each subnetwork under CopperPlate and
+# PTDF, or the `Area`s under an area-balance network model. There is no default selector.
 calc_system_slack_up(make_selector(Area; groupby = :all), outputs)
 ```
 """

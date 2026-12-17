@@ -250,7 +250,8 @@ end
         )
     @test_throws NoOutputError read_slack()
     msg = _error_message(read_slack)
-    @test occursin("entry type SystemBalanceSlackUp", msg) && occursin("[System]", msg)
+    @test occursin("entry type SystemBalanceSlackUp", msg) &&
+          occursin("aggregate axis subnetworks", msg)
 end
 
 @testset "new metrics read their own dataset" begin
@@ -258,23 +259,35 @@ end
     thermal = first(PSY.get_components(PSY.ThermalStandard, test_ro_sys))
     bus = first(PSY.get_components(PSY.ACBus, test_ro_sys))
     cases = [
-        (PA.Metrics.calc_system_slack_down, bus, "SystemBalanceSlackDown", "System"),
+        (
+            PA.Metrics.calc_system_slack_down, bus, "SystemBalanceSlackDown",
+            "aggregate axis subnetworks",
+        ),
         (
             PA.Metrics.calc_active_power_in_forecast, thermal,
-            "ActivePowerInTimeSeriesParameter", "ThermalStandard",
+            "ActivePowerInTimeSeriesParameter", "[ThermalStandard]",
         ),
         (
             PA.Metrics.calc_active_power_out_forecast, thermal,
-            "ActivePowerOutTimeSeriesParameter", "ThermalStandard",
+            "ActivePowerOutTimeSeriesParameter", "[ThermalStandard]",
         ),
-        (PA.Metrics.calc_power_output, thermal, "PowerOutput", "ThermalStandard"),
+        (PA.Metrics.calc_power_output, thermal, "PowerOutput", "[ThermalStandard]"),
     ]
-    for (metric, comp, entry_type, column_type) in cases
+    for (metric, comp, entry_type, wanted_rows) in cases
         run = () -> metric(make_selector(comp), out)
         @test_throws NoOutputError run()
         msg = _error_message(run)
-        @test occursin("entry type $entry_type ", msg) && occursin("[$column_type]", msg)
+        @test occursin("entry type $entry_type ", msg) && occursin(wanted_rows, msg)
     end
+end
+
+@testset "a system-indexed read refuses a component that indexes no row" begin
+    out = load_outputs(write_synthetic_outputs(mktempdir(), test_ro_sys))
+    thermal = first(PSY.get_components(PSY.ThermalStandard, test_ro_sys))
+    run = () -> PA.Metrics.calc_system_slack_up(make_selector(thermal), out)
+    @test_throws NoOutputError run()
+    msg = _error_message(run)
+    @test occursin("SystemBalanceSlackUp", msg) && occursin("ThermalStandard", msg)
 end
 
 @testset "named keys compare by kind, name, and qualifiers" begin

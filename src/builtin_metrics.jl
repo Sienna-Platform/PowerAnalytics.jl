@@ -10,14 +10,15 @@ make_component_metric_from_entry(name::String, entry::AbstractNamedKey) =
             read_component_output(out, entry, comp; kwargs...))
 
 """
-Make a `ComponentTimedMetric` from a `PSY.System`-keyed entry whose columns are the model's
-index set — reference buses under the bus-balance network models, `PSY.Area` under the area
-ones.
+Make a `ComponentTimedMetric` from a system-wide entry whose rows are the model's balance
+regions: the subnetworks under `CopperPlateNetworkModel` and `PTDFNetworkModel`, read from
+the `subnetworks` aggregate axis, and the `PSY.Area`s under the area-balance network models.
 
-The metric takes a `ComponentSelector` naming those index members; there is deliberately no
-default, because assuming `PSY.ACBus` would return silently wrong numbers under an
-`AreaBalanceNetworkModel`. The metric's `component_agg_fn` (`sum` by default) collapses the
-selected columns into the system-wide total.
+The metric takes a `ComponentSelector` naming one component per row: the reference
+`PSY.ACBus` of each subnetwork, or each `PSY.Area` (see
+[`read_system_indexed_output`](@ref)). There is deliberately no default selector, because the
+component type depends on the network model. The metric's `component_agg_fn` (`sum` by
+default) collapses the selected rows into the system-wide total.
 """
 make_system_indexed_metric(name::String, entry::AbstractNamedKey) =
     ComponentTimedMetric(; name = name,
@@ -396,11 +397,12 @@ const calc_discharge_cycles = ComponentTimedMetric(;
 """
 Calculate the system balance slack up over the given `ComponentSelector`.
 
-The optimization model indexes this entry by its reference buses, or by `PSY.Area` under an
-area-balance network model, so the selector must name those index members —
-`make_selector(PSY.ACBus)` or `make_selector(PSY.Area)`. There is no default: assuming
-buses would silently produce wrong numbers under an area-balance model. The default
-`component_agg_fn` of `sum` collapses the selection into the system-wide total.
+The optimization model has one slack row per subnetwork under `CopperPlateNetworkModel` and
+`PTDFNetworkModel`, and one per `PSY.Area` under an area-balance network model. The selector
+names the reference `PSY.ACBus` of each subnetwork, or the `PSY.Area`s. A bus that is not a
+reference bus throws `NoOutputError`. There is no default: the component type depends on the
+network model. The default `component_agg_fn` of `sum` collapses the selection into the
+system-wide total.
 """
 const calc_system_slack_up = make_system_indexed_metric(
     "SystemSlackUp",
@@ -410,11 +412,12 @@ const calc_system_slack_up = make_system_indexed_metric(
 """
 Calculate the system balance slack down over the given `ComponentSelector`.
 
-The optimization model indexes this entry by its reference buses, or by `PSY.Area` under an
-area-balance network model, so the selector must name those index members —
-`make_selector(PSY.ACBus)` or `make_selector(PSY.Area)`. There is no default: assuming
-buses would silently produce wrong numbers under an area-balance model. The default
-`component_agg_fn` of `sum` collapses the selection into the system-wide total.
+The optimization model has one slack row per subnetwork under `CopperPlateNetworkModel` and
+`PTDFNetworkModel`, and one per `PSY.Area` under an area-balance network model. The selector
+names the reference `PSY.ACBus` of each subnetwork, or the `PSY.Area`s. A bus that is not a
+reference bus throws `NoOutputError`. There is no default: the component type depends on the
+network model. The default `component_agg_fn` of `sum` collapses the selection into the
+system-wide total.
 """
 const calc_system_slack_down = make_system_indexed_metric(
     "SystemSlackDown",
@@ -478,10 +481,12 @@ factors attachment of the model and `ActivePowerBalance` of its buses. Use it wi
 selector of AC branches.
 
 The model must be a nodal, static-topology PTDF model with a `network_factors` attachment;
-otherwise the metric throws `ArgumentError` (see [`load_network_factors`](@ref)). A branch that
-a network reduction removed throws `NoOutputError` that names the reduction reason (see
-[`network_flow_coverage`](@ref)). A `ThreeWindingTransformer` is not supported yet and throws
-`NoOutputError`. Variable phase shifters are not supported.
+otherwise the metric throws `ArgumentError` (see
+[`load_network_factors`](@ref PowerAnalytics.load_network_factors)). A branch that a network
+reduction removed throws `NoOutputError` that names the reduction reason (see
+[`network_flow_coverage`](@ref PowerAnalytics.network_flow_coverage)). A
+`ThreeWindingTransformer` is not supported yet and throws `NoOutputError`. Variable phase
+shifters are not supported.
 """
 const calc_network_branch_flow = ComponentTimedMetric(;
     name = "NetworkBranchFlow",
@@ -494,10 +499,12 @@ Rating violation in MW of an AC branch: `max(0, |flow| - rating)`, with the flow
 `rating_b`, `rating_c`, and time-varying ratings are not used.
 
 The model must be a nodal, static-topology PTDF model with a `network_factors` attachment;
-otherwise the metric throws `ArgumentError` (see [`load_network_factors`](@ref)). A branch that
-a network reduction removed throws `NoOutputError` that names the reduction reason (see
-[`network_flow_coverage`](@ref)). A `ThreeWindingTransformer` is not supported yet and throws
-`NoOutputError`. Variable phase shifters are not supported.
+otherwise the metric throws `ArgumentError` (see
+[`load_network_factors`](@ref PowerAnalytics.load_network_factors)). A branch that a network
+reduction removed throws `NoOutputError` that names the reduction reason (see
+[`network_flow_coverage`](@ref PowerAnalytics.network_flow_coverage)). A
+`ThreeWindingTransformer` is not supported yet and throws `NoOutputError`. Variable phase
+shifters are not supported.
 """
 const calc_rating_violation = ComponentTimedMetric(;
     name = "RatingViolation",
