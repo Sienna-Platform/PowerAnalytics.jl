@@ -14,6 +14,11 @@ const _MG_LMP_CASES = (
     ],
 )
 
+# The ratings of the aggregate-rows case bind the chain of 3-11-i_1 and the parallel group
+# of the two 1-4 lines after an outage; POM labels the group `_MG_PARALLEL_GROUP`.
+const _MG_SERIES_CHAIN = "3-11-i_1"
+const _MG_PARALLEL_GROUP = "1_4_double_circuit"
+
 function _mg_lmp_system(ratings)
     sys = merge_gate_system()
     for (T, name, setter, value) in ratings
@@ -53,6 +58,18 @@ function _mg_marginal_units(model)
     return marginal
 end
 
+# The row names of the constraints of `entry_type` in the solved `model` that bind at some step.
+function _mg_binding_rows(model, entry_type::Type)
+    container = IOM.get_optimization_container(model)
+    rows = Set{String}()
+    for key in _reference_keys(container, entry_type)
+        for (index, con) in _constraint_cells(IOM.get_constraints(container)[key])
+            abs(JuMP.dual(con)) > 1e-7 && push!(rows, string(index[end - 1]))
+        end
+    end
+    return rows
+end
+
 # The name of the reference bus of the only subnetwork of `model`.
 function _mg_reference_bus(model)
     network = IOM.get_network_model(IOM.get_template(model))
@@ -67,6 +84,11 @@ end
             reference = lmp_reference(model)
             @test nonzero_dual_count(model, POM.FlowRateConstraint) >= 1
             @test nonzero_dual_count(model, POM.PostContingencyFlowRateConstraint) >= 1
+            if case == "aggregate rows"
+                @test _MG_SERIES_CHAIN in _mg_binding_rows(model, POM.FlowRateConstraint)
+                @test _MG_PARALLEL_GROUP in
+                      _mg_binding_rows(model, POM.PostContingencyFlowRateConstraint)
+            end
             total = reference.energy .+ reference.congestion .+ reference.contingency
             @test any(
                 t -> maximum(total[t, :]) - minimum(total[t, :]) > 1.0,
@@ -127,8 +149,7 @@ const _MG_G1_RESERVE = POM.ServiceModel(
     use_slacks = true,
 )
 
-function _mg_g1_system(ratings)
-    sys = _mg_lmp_system(ratings)
+function _mg_add_g1_outage!(sys::PSY.System)
     line = PSY.get_component(PSY.Line, sys, _MG_G1_MONITORED)
     outage = PSY.FixedForcedOutage(;
         outage_status = 1.0,
@@ -144,44 +165,34 @@ function _mg_g1_system(ratings)
         PSY.get_component(PSY.OnlineReserve{PSY.ReserveUp}, sys, MERGE_GATE_RESERVE),
         outage,
     )
-    return sys
-end
-
-# POM adds the generator-contingency rows after the branch models assign their duals, so it
-# writes no dual for them. Assigning the post-contingency duals after the build covers both
-# contingency kinds, and POM writes each dataset with its `contingency` qualifier.
-function _mg_assign_post_contingency_duals!(model)
-    container = IOM.get_optimization_container(model)
-    sys = IOM.get_system(model)
-    for T in (PSY.Line, PSY.TwoWindingTransformer)
-        IOM.assign_dual_variable!(
-            container,
-            POM.PostContingencyFlowRateConstraint,
-            PSY.get_components(T, sys),
-            POM.SecurityConstrainedStaticBranch,
-        )
-    end
     return
 end
 
-# The merge-gate model with the generator contingency, with or without the duals of its rows.
-function _mg_g1_outputs(ratings; generator_duals::Bool)
-    if generator_duals
-        _, dir = merge_gate_model(;
-            system = _mg_g1_system(ratings),
-            template = merge_gate_template(;
-                reserve = _MG_G1_RESERVE,
-                branch_duals = [POM.FlowRateConstraint],
-            ),
-            after_build = _mg_assign_post_contingency_duals!,
-        )
-        return load_outputs(dir)
-    end
-    _, dir = merge_gate_model(;
+function _mg_g1_system(ratings)
+    sys = _mg_lmp_system(ratings)
+    _mg_add_g1_outage!(sys)
+    return sys
+end
+
+# The merge-gate system with the generator contingency and no branch outage, so that the
+# factor data registers no outage.
+function _mg_g1_only_system()
+    sys = _case11_with_forecast()
+    _set_merge_gate_loads!(sys)
+    _set_merge_gate_costs!(sys)
+    _add_merge_gate_reserve!(sys)
+    _mg_add_g1_outage!(sys)
+    return sys
+end
+
+# The merge-gate model with the generator contingency. The branch models request the duals of
+# their post-contingency rows, and POM writes them for both outage kinds.
+function _mg_g1_model(ratings)
+    model, dir = merge_gate_model(;
         system = _mg_g1_system(ratings),
         template = merge_gate_template(; reserve = _MG_G1_RESERVE),
     )
-    return load_outputs(dir)
+    return model, load_outputs(dir)
 end
 
 function _mg_g1_datasets(out)
@@ -211,29 +222,29 @@ end
 
 @testset "generator-contingency rows of the merge-gate model" begin
     @testset "zero duals add nothing" begin
-        out = _mg_g1_outputs(_MG_COMPONENT_RATINGS; generator_duals = true)
-        without = _mg_g1_outputs(_MG_COMPONENT_RATINGS; generator_duals = false)
+        model, out = _mg_g1_model(_MG_COMPONENT_RATINGS)
         datasets = _mg_g1_datasets(out)
         @test !isempty(datasets)
-        @test isempty(_mg_g1_datasets(without))
         @test all(d -> isempty(_mg_nonzero_rows(out, d)), datasets)
-        contingency = read_lmp(without; component = :contingency)
-        @test any(_mg_nonzero, Matrix(contingency[!, Not(DATETIME_COL)]))
-        for part in (:energy, :congestion, :contingency, :total)
-            expected = read_lmp(without; component = part)
+        reference = lmp_reference(model)
+        @test any(!iszero, reference.contingency)
+        expected = (
+            energy = reference.energy,
+            congestion = reference.congestion,
+            contingency = reference.contingency,
+            total = reference.energy .+ reference.congestion .+ reference.contingency,
+        )
+        for part in keys(expected)
             frame = read_lmp(out; component = part)
-            @test names(frame) == names(expected)
-            for bus in names(expected)[2:end]
-                @test frame[!, bus] ≈ expected[!, bus] atol = 1e-6
+            @test names(frame) == [DATETIME_COL; reference.buses]
+            for (j, bus) in enumerate(reference.buses)
+                @test frame[!, bus] ≈ expected[part][:, j] atol = 1e-6
             end
         end
     end
 
     @testset "a nonzero dual throws" begin
-        out = _mg_g1_outputs(
-            [_MG_COMPONENT_RATINGS; _MG_G1_BINDING];
-            generator_duals = true,
-        )
+        _, out = _mg_g1_model([_MG_COMPONENT_RATINGS; _MG_G1_BINDING])
         binding = [d for d in _mg_g1_datasets(out) if !isempty(_mg_nonzero_rows(out, d))]
         dataset = only(binding)
         row = first(_mg_nonzero_rows(out, dataset))
@@ -244,6 +255,32 @@ end
             message = sprint(showerror, err.value)
             @test occursin(source, message)
             @test occursin("Generator-contingency rows are not priced", message)
+        end
+    end
+
+    @testset "rows without their dual throw" begin
+        _, dir = merge_gate_model(;
+            system = _mg_g1_only_system(),
+            template = merge_gate_template(;
+                reserve = _MG_G1_RESERVE,
+                branch_duals = [POM.FlowRateConstraint],
+            ),
+        )
+        out = load_outputs(dir)
+        @test isempty(_mg_g1_datasets(out))
+        @test isempty(PA.PMC.registered_outage_ids(load_network_factors(out)))
+        flows = PA._post_contingency_flow_datasets(out, "generator")
+        @test !isempty(flows)
+        for part in (:contingency, :total)
+            err = @test_throws ArgumentError read_lmp(out; component = part)
+            message = sprint(showerror, err.value)
+            @test occursin("model $(PA.get_model_name(out)):", message)
+            @test occursin("PostContingencyFlowRateConstraint", message)
+            @test occursin("contingency = generator", message)
+            @test occursin(IS.get_name(first(flows)), message)
+        end
+        for part in (:energy, :congestion)
+            @test read_lmp(out; component = part) isa DataFrame
         end
     end
 end

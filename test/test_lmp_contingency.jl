@@ -92,8 +92,9 @@ end
     run = () -> PA._registered_outage(lmpc_factors, lmpc_source, 999999)
     @test_throws ArgumentError run()
     @test occursin("999999", _error_message(run))
-    id = first(PA.PMC.registered_outage_ids(lmpc_factors))
-    @test PA._registered_outage(lmpc_factors, lmpc_source, id) == id
+    outages = PSY.get_supplemental_attributes(PSY.FixedForcedOutage, lmpc_sys)
+    @test sort(collect(PA.PMC.registered_outage_ids(lmpc_factors))) ==
+          sort!(IS.get_id.(outages))
 end
 
 @testset "the row of an outaged line is zero, and a binding dual on it raises" begin

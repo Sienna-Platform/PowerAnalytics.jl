@@ -139,9 +139,8 @@ end
     @test_throws ArgumentError run()
     msg = _error_message(run)
     @test occursin("999999", msg) && occursin("model model, dataset dataset", msg)
-    line = first(PSY.get_components(PSY.Line, lmp_sys))
-    @test PA._branch_arc(lmp_factors, lmp_source, IS.get_id(line)) ==
-          PA.PMC.get_branch_arc(lmp_factors, IS.get_id(line))
+    line = PSY.get_component(PSY.Line, lmp_sys, "A1")
+    @test PA._branch_arc(lmp_factors, lmp_source, IS.get_id(line)) == 29
 end
 
 @testset "the members of an aggregate row must lie on one arc" begin
@@ -171,14 +170,15 @@ end
 end
 
 @testset "the balance entry is the one balance dual the model holds" begin
-    @test PA._pick_balance_entry(["CopperPlateBalanceConstraint", "Other"]) ==
+    @test PA._pick_balance_entry("m", ["CopperPlateBalanceConstraint", "Other"]) ==
           "CopperPlateBalanceConstraint"
-    @test PA._pick_balance_entry(["SettlementBalanceConstraint"]) ==
+    @test PA._pick_balance_entry("m", ["SettlementBalanceConstraint"]) ==
           "SettlementBalanceConstraint"
     for types in
         (String["Other"], ["SettlementBalanceConstraint", "CopperPlateBalanceConstraint"])
-        @test_throws ArgumentError PA._pick_balance_entry(types)
-        msg = _error_message(() -> PA._pick_balance_entry(types))
+        @test_throws ArgumentError PA._pick_balance_entry("m", types)
+        msg = _error_message(() -> PA._pick_balance_entry("m", types))
+        @test occursin("model m: the model needs exactly one balance dual", msg)
         @test occursin("SettlementBalanceConstraint", msg)
         @test occursin("CopperPlateBalanceConstraint", msg)
     end
@@ -188,8 +188,12 @@ end
     out = load_outputs(
         write_synthetic_outputs(mktempdir(), lmp_small_sys; settings = _LMP_NODAL),
     )
-    @test_throws ArgumentError PA._balance_entry(PA.get_model(out))
+    @test_throws ArgumentError PA._balance_entry(out)
     @test_throws ArgumentError read_lmp(out)
+    @test occursin(
+        "model $(PA.get_model_name(out)): the model needs exactly one balance dual",
+        _error_message(() -> PA._balance_entry(out)),
+    )
 end
 
 @testset "no operational limit dual binds in a model without one" begin
@@ -220,8 +224,7 @@ end
     dc = first(PSY.get_components(PSY.TwoTerminalGenericHVDCLine, lmp_sys))
     PA._push_limit_row!(rows, p, lmp_source, 2, dc)
     @test isempty(rows)
-    line = first(PSY.get_components(PSY.Line, lmp_sys))
+    line = PSY.get_component(PSY.Line, lmp_sys, "A1")
     PA._push_limit_row!(rows, p, lmp_source, 3, line)
-    @test only(rows) ==
-          PA._ArcRow(3, PA.PMC.get_branch_arc(lmp_factors, IS.get_id(line)))
+    @test only(rows) == PA._ArcRow(3, 29)
 end

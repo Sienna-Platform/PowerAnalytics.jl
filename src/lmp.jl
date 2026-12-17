@@ -1,6 +1,8 @@
 const _BALANCE_ENTRIES = ("SettlementBalanceConstraint", "CopperPlateBalanceConstraint")
 const _LIMIT_ENTRIES = ("FlowRateConstraint", "InterfaceFlowLimit")
 const _POST_CONTINGENCY_ENTRY = "PostContingencyFlowRateConstraint"
+# The rows of a post-contingency flow, whose bounds the dual of `_POST_CONTINGENCY_ENTRY` prices.
+const _POST_CONTINGENCY_FLOW_ENTRY = "PostContingencyBranchFlow"
 # The qualifier that names the outage kind of a post-contingency row. The price formula
 # includes branch contingencies only.
 const _CONTINGENCY_QUALIFIER = "contingency"
@@ -22,8 +24,6 @@ const _WINDINGS = Dict(
     "tertiary" => PMC.TERTIARY,
 )
 
-const _MS_PER_HOUR = 3_600_000
-
 # The model and dataset of a dual, named in error messages.
 struct _DualSource
     model::String
@@ -43,7 +43,9 @@ struct _PriceInputs
     components::Dict{Int, PSY.Component}
 end
 
-function _PriceInputs(o::LoadedOutputs)
+_PriceInputs(o::LoadedOutputs) = _PriceInputs(o, load_network_factors(o))
+
+function _PriceInputs(o::LoadedOutputs, factors::PMC.BranchFactors)
     sys = IS.get_source_data(o)
     components = Dict{Int, PSY.Component}()
     for c in PSY.get_components(PSY.Branch, sys)
@@ -52,7 +54,7 @@ function _PriceInputs(o::LoadedOutputs)
     for c in PSY.get_components(PSY.TransmissionInterface, sys)
         components[IS.get_id(c)] = c
     end
-    return _PriceInputs(o, load_network_factors(o), components)
+    return _PriceInputs(o, factors, components)
 end
 
 # A row of a limit dual and the flow it bounds. `column` is the column of the row in the wide
@@ -78,14 +80,24 @@ struct _ContingencyRow
     arc::Int
 end
 
-function _is_dual(d::IS.OutputDataset)
-    return get(IS.get_annotations(d), "container", "") == _container_name(DualName)
+function _in_container(d::IS.OutputDataset, container::Type{<:AbstractNamedKey})
+    return get(IS.get_annotations(d), "container", "") == _container_name(container)
 end
 
 function _dual_datasets(model::IS.OutputsModel, entry_types)
     return [
         d for d in IS.get_datasets(model) if
-        _is_dual(d) && IS.get_entry_type(d) in entry_types
+        _in_container(d, DualName) && IS.get_entry_type(d) in entry_types
+    ]
+end
+
+# The datasets of the post-contingency flow expression of outages of kind `kind`.
+function _post_contingency_flow_datasets(o::LoadedOutputs, kind::String)
+    return [
+        d for d in IS.get_datasets(get_model(o)) if
+        _in_container(d, ExpressionName) &&
+        IS.get_entry_type(d) == _POST_CONTINGENCY_FLOW_ENTRY &&
+        get(IS.get_qualifiers(d), _CONTINGENCY_QUALIFIER, "") == kind
     ]
 end
 
@@ -119,12 +131,12 @@ function _entries_text(entries::Vector{String})
     return join(entries, " and ")
 end
 
-function _pick_balance_entry(entry_types::Vector{String})
+function _pick_balance_entry(model::String, entry_types::Vector{String})
     present = [e for e in _BALANCE_ENTRIES if e in entry_types]
     if length(present) != 1
         throw(
             ArgumentError(
-                "the model needs exactly one balance dual, one of " *
+                "model $model: the model needs exactly one balance dual, one of " *
                 "$(join(_BALANCE_ENTRIES, ", ")). It has $(_entries_text(present)). " *
                 "Request the dual of the balance constraint when you build the model.",
             ),
@@ -133,17 +145,21 @@ function _pick_balance_entry(entry_types::Vector{String})
     return only(present)
 end
 
-function _balance_entry(model::IS.OutputsModel)
+function _balance_entry(o::LoadedOutputs)
     return _pick_balance_entry(
+        get_model_name(o),
         unique!(
-            String[IS.get_entry_type(d) for d in _dual_datasets(model, _BALANCE_ENTRIES)],
+            String[
+                IS.get_entry_type(d) for
+                d in _dual_datasets(get_model(o), _BALANCE_ENTRIES)
+            ],
         ),
     )
 end
 
 # The balance dual: one row per subnetwork, whose members are the buses of the subnetwork.
 function _balance_rows(o::LoadedOutputs)
-    entry = _balance_entry(get_model(o))
+    entry = _balance_entry(o)
     return entry,
     _read_aggregate_rows(o, DualName(entry), SUBNETWORKS_AXIS, nothing, nothing)
 end
@@ -634,35 +650,6 @@ function _row_duals(source::_DualSource, frame::DataFrame, column::Int)
     return mu
 end
 
-_push_step!(::Vector{Dates.Millisecond}, ::IS.OutputAxis) = nothing
-
-function _push_step!(
-    steps::Vector{Dates.Millisecond},
-    axis::Union{IS.TimeAxis, IS.HorizonAxis},
-)
-    push!(steps, IS.get_resolution(axis))
-    return
-end
-
-# The length in hours of a step of `d`. The objective of a model weighs the cost of a power
-# by the step length, so a dual of a power row is per step, and dividing it by the step
-# length gives a price per hour.
-function _step_hours(o::LoadedOutputs, d::IS.OutputDataset, source::_DualSource)
-    steps = Dates.Millisecond[]
-    for axis in IS.get_dataset_axes(get_model(o), d)
-        _push_step!(steps, axis)
-    end
-    if length(steps) != 1
-        throw(
-            ArgumentError(
-                "$(_where(source)): the dual has no one time or horizon axis, so the " *
-                "length of its step is unknown",
-            ),
-        )
-    end
-    return Dates.value(only(steps)) / _MS_PER_HOUR
-end
-
 # The full wide frame of the dual `d`, which must have the time steps `times`.
 function _dual_frame(o::LoadedOutputs, d::IS.OutputDataset, source::_DualSource, times)
     frame = _wide_frame(o, d, nothing, nothing)
@@ -684,7 +671,6 @@ function _add_rows!(
     source::_DualSource,
     frame::DataFrame,
     rows::Vector,
-    step_hours::Float64,
     contingencies::Dict{Int, PMC.RegisteredContingency},
 )
     for row in rows
@@ -692,7 +678,9 @@ function _add_rows!(
         all(iszero, mu) && continue
         factors = _factor_row(p, source, row, contingencies)
         _check_row_live(factors, source, row, names(frame)[row.column])
-        prices .+= factors * (mu ./ step_hours)'
+        for t in eachindex(mu)
+            @views prices[:, t] .+= mu[t] .* factors
+        end
     end
     return
 end
@@ -732,6 +720,25 @@ function _check_no_generator_contingency_duals(o::LoadedOutputs)
         _post_contingency_datasets(o, _GENERATOR_CONTINGENCY),
         "Generator-contingency rows are not priced.",
     )
+    return
+end
+
+# A model with generator-contingency rows must hold their duals, or the prices omit the rows
+# that bind.
+function _check_generator_contingency_duals_present(o::LoadedOutputs)
+    flows = _post_contingency_flow_datasets(o, _GENERATOR_CONTINGENCY)
+    if !isempty(flows) && isempty(_post_contingency_datasets(o, _GENERATOR_CONTINGENCY))
+        throw(
+            ArgumentError(
+                "model $(get_model_name(o)): the model has generator-contingency rows " *
+                "(datasets $(join((IS.get_name(d) for d in flows), ", "))) but no " *
+                "$_POST_CONTINGENCY_ENTRY dual with the qualifier " *
+                "$_CONTINGENCY_QUALIFIER = $_GENERATOR_CONTINGENCY. Request the dual on " *
+                "the DeviceModel of each monitored branch type when you build the model; " *
+                "without it the prices omit the binding generator-contingency rows.",
+            ),
+        )
+    end
     return
 end
 
@@ -775,9 +782,7 @@ function _congestion_matrix(p::_PriceInputs, times)
         frame = _dual_frame(o, d, source, times)
         rows = _LimitRow[]
         _push_limit_rows!(rows, p, source, frame, _row_axes(model, d)...)
-        _add_rows!(
-            congestion, p, source, frame, rows, _step_hours(o, d, source), contingencies,
-        )
+        _add_rows!(congestion, p, source, frame, rows, contingencies)
     end
     return congestion
 end
@@ -787,6 +792,7 @@ end
 function _contingency_matrix(p::_PriceInputs, times)
     o = p.outputs
     model = get_model(o)
+    _check_generator_contingency_duals_present(o)
     _check_no_generator_contingency_duals(o)
     _check_post_contingency_duals_present(o, p.factors)
     contingency = zeros(length(PMC.get_bus_axis(p.factors)), length(times))
@@ -796,9 +802,7 @@ function _contingency_matrix(p::_PriceInputs, times)
         frame = _dual_frame(o, d, source, times)
         rows = _ContingencyRow[]
         _push_contingency_rows!(rows, p, source, frame, _row_axes(model, d)...)
-        _add_rows!(
-            contingency, p, source, frame, rows, _step_hours(o, d, source), contingencies,
-        )
+        _add_rows!(contingency, p, source, frame, rows, contingencies)
     end
     return contingency
 end
@@ -856,8 +860,9 @@ function _energy_matrix(
         label = row_of[id]
         d = _find_dataset(o, balance.datasets[label])
         source = _DualSource(o, d)
-        mu = _row_duals(source, balance.frame, DataFrames.columnindex(balance.frame, label))
-        energy[i, :] .= mu ./ _step_hours(o, d, source)
+        energy[i, :] .= _row_duals(
+            source, balance.frame, DataFrames.columnindex(balance.frame, label),
+        )
     end
     return energy
 end
@@ -868,28 +873,29 @@ function _bus_frame(times, values::Matrix{Float64}, buses::Vector{PSY.ACBus})
     return df
 end
 
-function _energy_frame(o::LoadedOutputs)
-    factors = load_network_factors(o)
+function _energy_frame(o::LoadedOutputs, factors::PMC.BranchFactors)
     entry, balance = _balance_rows(o)
     buses = _factor_buses(o, factors)
     values = _energy_matrix(o, entry, balance, buses)
     return _bus_frame(balance.frame[!, DATETIME_COL], values, buses)
 end
 
-function _congestion_frame(o::LoadedOutputs)
-    p = _PriceInputs(o)
+function _congestion_frame(o::LoadedOutputs, factors::PMC.BranchFactors)
+    p = _PriceInputs(o, factors)
     times = last(_balance_rows(o)).frame[!, DATETIME_COL]
     return _bus_frame(times, _congestion_matrix(p, times), _factor_buses(o, p.factors))
 end
 
-function _contingency_frame(o::LoadedOutputs)
-    p = _PriceInputs(o)
+function _contingency_frame(o::LoadedOutputs, factors::PMC.BranchFactors)
+    p = _PriceInputs(o, factors)
     times = last(_balance_rows(o)).frame[!, DATETIME_COL]
     return _bus_frame(times, _contingency_matrix(p, times), _factor_buses(o, p.factors))
 end
 
-function _lmp_part(o::LoadedOutputs, key::String, build)
-    return get!(() -> build(o), _get_wide_frames(o), key)
+# The part under `key`, built from the factor data that `factors()` returns when the part is
+# not cached.
+function _lmp_part(o::LoadedOutputs, key::String, build, factors::Function)
+    return get!(() -> build(o, factors()), _get_wide_frames(o), key)
 end
 
 """
@@ -912,14 +918,15 @@ three-winding transformer. The `$_CONTINGENCY_QUALIFIER` qualifier of a post-con
 names its outage kind, `$_BRANCH_CONTINGENCY` or `$_GENERATOR_CONTINGENCY`. A branch-contingency
 dual has one row per pair of an outage and a monitored branch, parallel group, series chain,
 or winding; a pair with no row holds the fill value NaN and is skipped. Generator-contingency
-rows are not priced: their duals must be zero, so that they add nothing to any price. Rows are
+rows are not priced: the model must hold their duals, and the duals must be zero, so that they
+add nothing to any price. Rows are
 matched to the factor data by the ids of their components and members, never by their labels.
 The members of a parallel group or series chain must lie on one arc. Every limit and
 branch-contingency dataset counts, whatever its `bound` qualifier, so both bounds of a limit
 add their duals.
 
-A stored dual is in USD per per-unit power per model step. The read divides it by the base
-power and by the step length in hours, so the prices are USD/MWh at any resolution. Prices
+A stored dual is in USD per per-unit power per hour. The read divides it by the base power,
+so the prices are USD/MWh at any resolution. Prices
 are at the reference bus of the factor data, so congestion is zero there unless the factor
 data holds a distributed slack. Duals keep the sign the solver gave them. The limit duals of
 a branch that is not an AC branch, such as a DC line, add nothing, since no load is in the
@@ -931,7 +938,8 @@ and nothing detects its absence. Throw `ArgumentError` for a binding operational
 dual on a row, a row whose branch or winding has no row in the factor data, a parallel group
 or series chain whose members lie on no one arc, a branch-contingency row of an outage the
 factor data does not register, a binding branch-contingency row with a zero shift factor row,
-a binding generator-contingency row, a post-contingency dual whose `$_CONTINGENCY_QUALIFIER`
+a binding generator-contingency row, generator-contingency rows without their dual, a
+post-contingency dual whose `$_CONTINGENCY_QUALIFIER`
 qualifier names neither kind, a dual on axes no row layout above describes, or factor data
 that registers outages without branch-contingency duals. The checks of the limit duals apply
 to `:congestion` and `:total`, those of the post-contingency rows to `:contingency` and
@@ -955,16 +963,18 @@ function read_lmp(
             ),
         )
     end
+    loaded = Dict{Symbol, PMC.BranchFactors}()
+    factors = () -> get!(() -> load_network_factors(o), loaded, :factors)
     full = if component == :energy
-        _lmp_part(o, _LMP_ENERGY_KEY, _energy_frame)
+        _lmp_part(o, _LMP_ENERGY_KEY, _energy_frame, factors)
     elseif component == :congestion
-        _lmp_part(o, _LMP_CONGESTION_KEY, _congestion_frame)
+        _lmp_part(o, _LMP_CONGESTION_KEY, _congestion_frame, factors)
     elseif component == :contingency
-        _lmp_part(o, _LMP_CONTINGENCY_KEY, _contingency_frame)
+        _lmp_part(o, _LMP_CONTINGENCY_KEY, _contingency_frame, factors)
     else
-        energy = _lmp_part(o, _LMP_ENERGY_KEY, _energy_frame)
-        congestion = _lmp_part(o, _LMP_CONGESTION_KEY, _congestion_frame)
-        contingency = _lmp_part(o, _LMP_CONTINGENCY_KEY, _contingency_frame)
+        energy = _lmp_part(o, _LMP_ENERGY_KEY, _energy_frame, factors)
+        congestion = _lmp_part(o, _LMP_CONGESTION_KEY, _congestion_frame, factors)
+        contingency = _lmp_part(o, _LMP_CONTINGENCY_KEY, _contingency_frame, factors)
         total = copy(energy)
         for label in names(total)[2:end]
             total[!, label] .+= congestion[!, label] .+ contingency[!, label]
