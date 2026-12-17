@@ -1,11 +1,7 @@
-import JuMP
-
-include(joinpath(TEST_DIR, "pom_merge_gate.jl"))
-
 # The PTDF network of the merge-gate system reduces these two Lines to one parallel group.
 const _MG_PARALLEL_LINES = ("1-4-i_1", "1-4-i_2")
 
-mg_model, mg_dir = POMMergeGate.merge_gate_model()
+mg_model, mg_dir = merge_gate_model()
 mg_out = load_outputs(mg_dir)
 
 @testset "parallel group flow" begin

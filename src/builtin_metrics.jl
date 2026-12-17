@@ -10,15 +10,16 @@ make_component_metric_from_entry(name::String, entry::AbstractNamedKey) =
             read_component_output(out, entry, comp; kwargs...))
 
 """
-Make a `ComponentTimedMetric` from a system-wide entry whose rows are the model's balance
-regions: the subnetworks under `CopperPlateNetworkModel` and `PTDFNetworkModel`, read from
-the `subnetworks` aggregate axis, and the `PSY.Area`s under the area-balance network models.
+Make a `ComponentTimedMetric` from a system-wide entry whose rows are the subnetworks of the
+model, under `CopperPlateNetworkModel` and `PTDFNetworkModel`, read from the `subnetworks`
+aggregate axis.
 
-The metric takes a `ComponentSelector` naming one component per row: the reference
-`PSY.ACBus` of each subnetwork, or each `PSY.Area` (see
-[`read_system_indexed_output`](@ref)). There is deliberately no default selector, because the
-component type depends on the network model. The metric's `component_agg_fn` (`sum` by
-default) collapses the selected rows into the system-wide total.
+The metric takes a `ComponentSelector` naming the reference `PSY.ACBus` of each subnetwork
+(see [`read_system_indexed_output`](@ref)). There is deliberately no default selector. The
+metric's `component_agg_fn` (`sum` by default) collapses the selected rows into the
+system-wide total. A selector cannot name `PSY.Area`s, because `PSY.Area` has no
+`get_available`; under an area-balance network model read each area with
+[`read_system_indexed_output`](@ref).
 """
 make_system_indexed_metric(name::String, entry::AbstractNamedKey) =
     ComponentTimedMetric(; name = name,
@@ -398,11 +399,11 @@ const calc_discharge_cycles = ComponentTimedMetric(;
 Calculate the system balance slack up over the given `ComponentSelector`.
 
 The optimization model has one slack row per subnetwork under `CopperPlateNetworkModel` and
-`PTDFNetworkModel`, and one per `PSY.Area` under an area-balance network model. The selector
-names the reference `PSY.ACBus` of each subnetwork, or the `PSY.Area`s. A bus that is not a
-reference bus throws `NoOutputError`. There is no default: the component type depends on the
-network model. The default `component_agg_fn` of `sum` collapses the selection into the
-system-wide total.
+`PTDFNetworkModel`. The selector names the reference `PSY.ACBus` of each subnetwork. A bus
+that is not a reference bus throws `NoOutputError`. There is no default selector. The default
+`component_agg_fn` of `sum` collapses the selection into the system-wide total. Under an
+area-balance network model the slack is on `PSY.Area` rows, which a selector cannot name; read
+each area with [`read_system_indexed_output`](@ref).
 """
 const calc_system_slack_up = make_system_indexed_metric(
     "SystemSlackUp",
@@ -413,11 +414,11 @@ const calc_system_slack_up = make_system_indexed_metric(
 Calculate the system balance slack down over the given `ComponentSelector`.
 
 The optimization model has one slack row per subnetwork under `CopperPlateNetworkModel` and
-`PTDFNetworkModel`, and one per `PSY.Area` under an area-balance network model. The selector
-names the reference `PSY.ACBus` of each subnetwork, or the `PSY.Area`s. A bus that is not a
-reference bus throws `NoOutputError`. There is no default: the component type depends on the
-network model. The default `component_agg_fn` of `sum` collapses the selection into the
-system-wide total.
+`PTDFNetworkModel`. The selector names the reference `PSY.ACBus` of each subnetwork. A bus
+that is not a reference bus throws `NoOutputError`. There is no default selector. The default
+`component_agg_fn` of `sum` collapses the selection into the system-wide total. Under an
+area-balance network model the slack is on `PSY.Area` rows, which a selector cannot name; read
+each area with [`read_system_indexed_output`](@ref).
 """
 const calc_system_slack_down = make_system_indexed_metric(
     "SystemSlackDown",
