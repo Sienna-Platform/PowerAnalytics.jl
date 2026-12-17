@@ -291,6 +291,7 @@ function _encode(value::QuantityKind)
 end
 Base.string(value::QuantityKind) = string(value.value)
 
+@doc "    PowerConventionModelsItemDatasetsItemQualifiersBound\n\nThe side of a limit the rows enforce: the lower bound or the upper bound."
 struct PowerConventionModelsItemDatasetsItemQualifiersBound
     value::String
     function PowerConventionModelsItemDatasetsItemQualifiersBound(value::String)
@@ -309,6 +310,7 @@ function _encode(value::PowerConventionModelsItemDatasetsItemQualifiersBound)
 end
 Base.string(value::PowerConventionModelsItemDatasetsItemQualifiersBound) = string(value.value)
 
+@doc "    PowerConventionModelsItemDatasetsItemQualifiersFlowDirection\n\nThe direction of flow the rows limit: from the from-terminal to the to-terminal, or the reverse."
 struct PowerConventionModelsItemDatasetsItemQualifiersFlowDirection
     value::String
     function PowerConventionModelsItemDatasetsItemQualifiersFlowDirection(value::String)
@@ -327,6 +329,7 @@ function _encode(value::PowerConventionModelsItemDatasetsItemQualifiersFlowDirec
 end
 Base.string(value::PowerConventionModelsItemDatasetsItemQualifiersFlowDirection) = string(value.value)
 
+@doc "    PowerConventionModelsItemDatasetsItemQualifiersReserveDirection\n\nThe direction of the reserve the rows cover: up or down."
 struct PowerConventionModelsItemDatasetsItemQualifiersReserveDirection
     value::String
     function PowerConventionModelsItemDatasetsItemQualifiersReserveDirection(value::String)
@@ -345,6 +348,7 @@ function _encode(value::PowerConventionModelsItemDatasetsItemQualifiersReserveDi
 end
 Base.string(value::PowerConventionModelsItemDatasetsItemQualifiersReserveDirection) = string(value.value)
 
+@doc "    PowerConventionModelsItemDatasetsItemQualifiersReserveScale\n\nWhether the rows hold reserve at its unscaled amount or at the amount deployed."
 struct PowerConventionModelsItemDatasetsItemQualifiersReserveScale
     value::String
     function PowerConventionModelsItemDatasetsItemQualifiersReserveScale(value::String)
@@ -363,6 +367,7 @@ function _encode(value::PowerConventionModelsItemDatasetsItemQualifiersReserveSc
 end
 Base.string(value::PowerConventionModelsItemDatasetsItemQualifiersReserveScale) = string(value.value)
 
+@doc "    PowerConventionModelsItemDatasetsItemQualifiersReserveSide\n\nThe mode of a storage device whose reserve the rows cover: discharge or charge."
 struct PowerConventionModelsItemDatasetsItemQualifiersReserveSide
     value::String
     function PowerConventionModelsItemDatasetsItemQualifiersReserveSide(value::String)
@@ -381,6 +386,7 @@ function _encode(value::PowerConventionModelsItemDatasetsItemQualifiersReserveSi
 end
 Base.string(value::PowerConventionModelsItemDatasetsItemQualifiersReserveSide) = string(value.value)
 
+@doc "    PowerConventionModelsItemDatasetsItemQualifiersPower\n\nThe kind of power the rows balance or limit: active or reactive."
 struct PowerConventionModelsItemDatasetsItemQualifiersPower
     value::String
     function PowerConventionModelsItemDatasetsItemQualifiersPower(value::String)
@@ -627,7 +633,7 @@ function _encode(value::PowerConventionModelsItemDatasetsItemQualifiersRelation)
 end
 Base.string(value::PowerConventionModelsItemDatasetsItemQualifiersRelation) = string(value.value)
 
-@doc "    PowerConventionModelsItemDatasetsItemQualifiers\n\n- `ramp_direction`: The direction of the ramp limit the rows enforce.\n- `commitment_state`: The commitment state whose minimum duration the rows enforce.\n- `commitment_transition`: The start-up or shut-down term the power limit rows carry.\n- `start_stage`: The start-up stage whose start-time limit the rows enforce.\n- `voltage`: The voltage quantity the rows fix or define.\n- `current`: The current quantity the rows define or limit, or that the slack relaxes.\n- `terminal`: The end of a branch or converter that the rows are written at.\n- `power_side`: The power the rows limit: what the device delivers to the grid (output) or draws from it (input).\n- `contingency`: The kind of component whose outage the post-contingency values model.\n- `octagon_facet`: The signs of the active and reactive power terms in a diagonal facet row of an apparent-power octagon.\n- `sign`: The sign of the variable that an absolute value bounds from below.\n- `relation`: The relation the rows express, or the slack relaxes, when one entry type on one component type holds more than one.\n- `feedforward_source`: The entry type of the key whose values a fixed-value feedforward passes in.\n- `feedforward_target`: The entry type of the variable a feedforward constrains."
+@doc "    PowerConventionModelsItemDatasetsItemQualifiers\n\n- `bound`: The side of a limit the rows enforce: the lower bound or the upper bound.\n- `flow_direction`: The direction of flow the rows limit: from the from-terminal to the to-terminal, or the reverse.\n- `reserve_direction`: The direction of the reserve the rows cover: up or down.\n- `reserve_scale`: Whether the rows hold reserve at its unscaled amount or at the amount deployed.\n- `reserve_side`: The mode of a storage device whose reserve the rows cover: discharge or charge.\n- `power`: The kind of power the rows balance or limit: active or reactive.\n- `ramp_direction`: The direction of the ramp limit the rows enforce.\n- `commitment_state`: The commitment state whose minimum duration the rows enforce.\n- `commitment_transition`: The start-up or shut-down term the power limit rows carry.\n- `start_stage`: The start-up stage whose start-time limit the rows enforce.\n- `voltage`: The voltage quantity the rows fix or define.\n- `current`: The current quantity the rows define or limit, or that the slack relaxes.\n- `terminal`: The end of a branch or converter that the rows are written at.\n- `power_side`: The power the rows limit: what the device delivers to the grid (output) or draws from it (input).\n- `contingency`: The kind of component whose outage the post-contingency values model.\n- `octagon_facet`: The signs of the active and reactive power terms in a diagonal facet row of an apparent-power octagon.\n- `sign`: The sign of the variable that an absolute value bounds from below.\n- `relation`: The relation the rows express, or the slack relaxes, when one entry type on one component type holds more than one.\n- `feedforward_source`: The entry type of the key whose values a fixed-value feedforward passes in.\n- `feedforward_target`: The entry type of the variable a feedforward constrains."
 Base.@kwdef struct PowerConventionModelsItemDatasetsItemQualifiers
     bound::Union{Absent,Nothing,PowerConventionModelsItemDatasetsItemQualifiersBound} = ABSENT
     flow_direction::Union{Absent,Nothing,PowerConventionModelsItemDatasetsItemQualifiersFlowDirection} = ABSENT

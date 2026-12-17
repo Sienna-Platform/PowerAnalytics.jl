@@ -47,36 +47,42 @@
                   "additionalProperties": false,
                   "properties": {
                     "bound": {
+                      "description": "The side of a limit the rows enforce: the lower bound or the upper bound.",
                       "enum": [
                         "lower",
                         "upper"
                       ]
                     },
                     "flow_direction": {
+                      "description": "The direction of flow the rows limit: from the from-terminal to the to-terminal, or the reverse.",
                       "enum": [
                         "from_to",
                         "to_from"
                       ]
                     },
                     "reserve_direction": {
+                      "description": "The direction of the reserve the rows cover: up or down.",
                       "enum": [
                         "up",
                         "down"
                       ]
                     },
                     "reserve_scale": {
+                      "description": "Whether the rows hold reserve at its unscaled amount or at the amount deployed.",
                       "enum": [
                         "unscaled",
                         "deployed"
                       ]
                     },
                     "reserve_side": {
+                      "description": "The mode of a storage device whose reserve the rows cover: discharge or charge.",
                       "enum": [
                         "discharge",
                         "charge"
                       ]
                     },
                     "power": {
+                      "description": "The kind of power the rows balance or limit: active or reactive.",
                       "enum": [
                         "active",
                         "reactive"
