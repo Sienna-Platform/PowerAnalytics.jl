@@ -1,6 +1,11 @@
 const _BALANCE_ENTRIES = ("SettlementBalanceConstraint", "CopperPlateBalanceConstraint")
 const _LIMIT_ENTRIES = ("FlowRateConstraint", "InterfaceFlowLimit")
 const _POST_CONTINGENCY_ENTRY = "PostContingencyFlowRateConstraint"
+# The qualifier that names the outage kind of a post-contingency row. The price formula
+# includes branch contingencies only.
+const _CONTINGENCY_QUALIFIER = "contingency"
+const _BRANCH_CONTINGENCY = "branch"
+const _GENERATOR_CONTINGENCY = "generator"
 # Duals of rows that the price formula does not include. A binding one raises.
 const _UNSUPPORTED_ENTRIES = ("OperationalFlowLimitConstraint",)
 const _LMP_COMPONENTS = (:total, :energy, :congestion, :contingency)
@@ -81,6 +86,29 @@ function _dual_datasets(model::IS.OutputsModel, entry_types)
     return [
         d for d in IS.get_datasets(model) if
         _is_dual(d) && IS.get_entry_type(d) in entry_types
+    ]
+end
+
+function _contingency_kind(o::LoadedOutputs, d::IS.OutputDataset)
+    qualifiers = IS.get_qualifiers(d)
+    kind = get(qualifiers, _CONTINGENCY_QUALIFIER, "")
+    if !(kind in (_BRANCH_CONTINGENCY, _GENERATOR_CONTINGENCY))
+        throw(
+            ArgumentError(
+                "$(_where(_DualSource(o, d))): the qualifier $_CONTINGENCY_QUALIFIER must " *
+                "be $_BRANCH_CONTINGENCY or $_GENERATOR_CONTINGENCY. The qualifiers are " *
+                "$(_qualifier_text(qualifiers)).",
+            ),
+        )
+    end
+    return kind
+end
+
+# The post-contingency dual datasets whose outage kind is `kind`.
+function _post_contingency_datasets(o::LoadedOutputs, kind::String)
+    return [
+        d for d in _dual_datasets(get_model(o), (_POST_CONTINGENCY_ENTRY,)) if
+        _contingency_kind(o, d) == kind
     ]
 end
 
@@ -404,7 +432,7 @@ function _push_limit_row!(
     return
 end
 
-# POST-CONTINGENCY ROWS: a component axis of (outage, branch) pairs, an outage component axis
+# BRANCH-CONTINGENCY ROWS: a component axis of (outage, branch) pairs, an outage component axis
 # by the `branch_aggregates` axis, or a component axis of (outage, three-winding transformer)
 # pairs by a label axis of the windings. Each pair holds the outage first.
 function _push_contingency_rows!(
@@ -416,8 +444,8 @@ function _push_contingency_rows!(
 )
     throw(
         ArgumentError(
-            "$(_where(source)): a post-contingency dual on the axes $(_axes_text(axes)) " *
-            "cannot be priced. A post-contingency dual has one row per outage and branch, " *
+            "$(_where(source)): a branch-contingency dual on the axes $(_axes_text(axes)) " *
+            "cannot be priced. A branch-contingency dual has one row per outage and branch, " *
             "per outage and $BRANCH_AGGREGATES_AXIS row, or per outage and winding of a " *
             "three-winding transformer.",
         ),
@@ -669,8 +697,10 @@ function _add_rows!(
     return
 end
 
-function _check_no_unsupported_duals(o::LoadedOutputs)
-    for d in _dual_datasets(get_model(o), _UNSUPPORTED_ENTRIES)
+# Throw for a nonzero dual in `datasets`, whose rows the prices leave out; `reason` says why.
+# A row whose duals are all zero adds nothing to any price.
+function _check_zero_duals(o::LoadedOutputs, datasets, reason::String)
+    for d in datasets
         source = _DualSource(o, d)
         frame = _wide_frame(o, d, nothing, nothing)
         for column in 2:DataFrames.ncol(frame)
@@ -678,8 +708,7 @@ function _check_no_unsupported_duals(o::LoadedOutputs)
                 throw(
                     ArgumentError(
                         "$(_where(source)), row $(names(frame)[column]): the model has a " *
-                        "binding $(IS.get_entry_type(d)) row. Prices with operational " *
-                        "limit rows are not supported.",
+                        "binding $(IS.get_entry_type(d)) row. $reason",
                     ),
                 )
             end
@@ -688,16 +717,35 @@ function _check_no_unsupported_duals(o::LoadedOutputs)
     return
 end
 
-# A factor file that registers outages was built for a model with post-contingency rows, so
+function _check_no_unsupported_duals(o::LoadedOutputs)
+    _check_zero_duals(
+        o,
+        _dual_datasets(get_model(o), _UNSUPPORTED_ENTRIES),
+        "Prices with operational limit rows are not supported.",
+    )
+    return
+end
+
+function _check_no_generator_contingency_duals(o::LoadedOutputs)
+    _check_zero_duals(
+        o,
+        _post_contingency_datasets(o, _GENERATOR_CONTINGENCY),
+        "Generator-contingency rows are not priced.",
+    )
+    return
+end
+
+# A factor file that registers outages was built for a model with branch-contingency rows, so
 # the model must hold their duals.
 function _check_post_contingency_duals_present(o::LoadedOutputs, factors::PMC.BranchFactors)
     if !isempty(PMC.registered_outage_ids(factors)) &&
-       isempty(_dual_datasets(get_model(o), (_POST_CONTINGENCY_ENTRY,)))
+       isempty(_post_contingency_datasets(o, _BRANCH_CONTINGENCY))
         throw(
             ArgumentError(
                 "model $(get_model_name(o)): the factor data registers outages, but the " *
-                "model has no $_POST_CONTINGENCY_ENTRY dual. Request it when you build " *
-                "the model; without it the prices omit the post-contingency rows.",
+                "model has no $_POST_CONTINGENCY_ENTRY dual with the qualifier " *
+                "$_CONTINGENCY_QUALIFIER = $_BRANCH_CONTINGENCY. Request it when you " *
+                "build the model; without it the prices omit the post-contingency rows.",
             ),
         )
     end
@@ -735,14 +783,15 @@ function _congestion_matrix(p::_PriceInputs, times)
 end
 
 # Contingency congestion (USD/MWh) by bus-axis position and time step: the sum over the
-# post-contingency rows of their shift factor row times the lower and upper bound duals.
+# branch-contingency rows of their shift factor row times the lower and upper bound duals.
 function _contingency_matrix(p::_PriceInputs, times)
     o = p.outputs
     model = get_model(o)
+    _check_no_generator_contingency_duals(o)
     _check_post_contingency_duals_present(o, p.factors)
     contingency = zeros(length(PMC.get_bus_axis(p.factors)), length(times))
     contingencies = Dict{Int, PMC.RegisteredContingency}()
-    for d in _dual_datasets(model, (_POST_CONTINGENCY_ENTRY,))
+    for d in _post_contingency_datasets(o, _BRANCH_CONTINGENCY)
         source = _DualSource(o, d)
         frame = _dual_frame(o, d, source, times)
         rows = _ContingencyRow[]
@@ -853,18 +902,21 @@ named by the bus name.
 - `:energy`: the balance dual of the subnetwork of each bus. It reads no limit duals;
 - `:congestion`: the sum over the limit rows of the shift factor row of the flow each bounds
   times its dual;
-- `:contingency`: the same sum over the post-contingency rows. Each row uses the shift factors
-  of the network after its outage. It is zero when the model has no post-contingency rows.
+- `:contingency`: the same sum over the branch-contingency rows. Each row uses the shift
+  factors of the network after its outage. It is zero when the model has no such rows.
 
 The balance dual has one row per subnetwork on the `$SUBNETWORKS_AXIS` aggregate axis. A limit
 dual has one row per branch or transmission interface on a component axis, per parallel group
 or series chain on the `$BRANCH_AGGREGATES_AXIS` aggregate axis, or per winding of a
-three-winding transformer. A post-contingency dual has one row per pair of an outage and a
-monitored branch, parallel group, series chain, or winding; a pair with no row holds the fill
-value NaN and is skipped. Rows are matched to the factor data by the ids of their components
-and members, never by their labels. The members of a parallel group or series chain must lie
-on one arc. Every dataset of a dual entry type counts, whatever its qualifiers, so both bounds
-of a limit add their duals.
+three-winding transformer. The `$_CONTINGENCY_QUALIFIER` qualifier of a post-contingency dual
+names its outage kind, `$_BRANCH_CONTINGENCY` or `$_GENERATOR_CONTINGENCY`. A branch-contingency
+dual has one row per pair of an outage and a monitored branch, parallel group, series chain,
+or winding; a pair with no row holds the fill value NaN and is skipped. Generator-contingency
+rows are not priced: their duals must be zero, so that they add nothing to any price. Rows are
+matched to the factor data by the ids of their components and members, never by their labels.
+The members of a parallel group or series chain must lie on one arc. Every limit and
+branch-contingency dataset counts, whatever its `bound` qualifier, so both bounds of a limit
+add their duals.
 
 A stored dual is in USD per per-unit power per model step. The read divides it by the base
 power and by the step length in hours, so the prices are USD/MWh at any resolution. Prices
@@ -877,12 +929,14 @@ The model must hold the balance dual and the duals of its branch limits, and mus
 duals of every branch type whose limits can bind: a limit without a stored dual is not priced,
 and nothing detects its absence. Throw `ArgumentError` for a binding operational limit, a NaN
 dual on a row, a row whose branch or winding has no row in the factor data, a parallel group
-or series chain whose members lie on no one arc, a post-contingency row of an outage the factor
-data does not register, a binding post-contingency row with a zero shift factor row, a dual on
-axes no row layout above describes, or factor data that registers outages without their duals.
-The checks of the limit duals apply to `:congestion` and `:total`, those of the
-post-contingency duals to `:contingency` and `:total`; the check for registered outages without
-duals applies to every part but `:energy`. A window (`start_time`, `len`) slices the
+or series chain whose members lie on no one arc, a branch-contingency row of an outage the
+factor data does not register, a binding branch-contingency row with a zero shift factor row,
+a binding generator-contingency row, a post-contingency dual whose `$_CONTINGENCY_QUALIFIER`
+qualifier names neither kind, a dual on axes no row layout above describes, or factor data
+that registers outages without branch-contingency duals. The checks of the limit duals apply
+to `:congestion` and `:total`, those of the post-contingency rows to `:contingency` and
+`:total`; the checks of the `$_CONTINGENCY_QUALIFIER` qualifier and for registered outages
+without duals apply to every part but `:energy`. A window (`start_time`, `len`) slices the
 full-horizon result, which is computed once per `o` for each part.
 
 See also: [`load_network_factors`](@ref)

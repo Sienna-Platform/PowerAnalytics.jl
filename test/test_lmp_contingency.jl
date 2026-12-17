@@ -122,6 +122,29 @@ end
     @test occursin("on the axes a", _error_message(run))
 end
 
+@testset "a post-contingency dual names its outage kind" begin
+    datasets = PA._dual_datasets(PA.get_model(lmpc_out), (PA._POST_CONTINGENCY_ENTRY,))
+    @test !isempty(datasets)
+    @test all(d -> PA._contingency_kind(lmpc_out, d) == "branch", datasets)
+    for qualifiers in (Dict("contingency" => "area"), Dict("bound" => "upper"))
+        d = IS.dataset_descriptor(
+            "PostContingencyFlowRateConstraint__x",
+            PA._POST_CONTINGENCY_ENTRY,
+            IS.OutputAxis[IS.LabelAxis("a", ["x"])];
+            quantity_kind = "CostPerEnergy",
+            unit_system = IS.SU,
+            qualifiers = qualifiers,
+        )
+        run = () -> PA._contingency_kind(lmpc_out, d)
+        @test_throws ArgumentError run()
+        @test occursin(
+            "dataset PostContingencyFlowRateConstraint__x: the qualifier contingency must " *
+            "be branch or generator",
+            _error_message(run),
+        )
+    end
+end
+
 @testset "a model with registered outages and no post-contingency duals raises" begin
     small = PSB.build_system(PSB.PSITestSystems, "c_sys5")
     @test_throws ArgumentError PA._check_post_contingency_duals_present(
