@@ -15,7 +15,7 @@ export compute, compute_all, hcat_timed_dfs, aggregate_time, compose_metrics
 export NoOutputError, read_component_output, read_system_indexed_output
 export LoadedOutputs, load_outputs, to_natural_units
 export load_network_factors, network_flow_coverage
-export VariableName, AuxVariableName, ParameterName, ExpressionName
+export VariableName, AuxVariableName, ParameterName, ExpressionName, DualName
 export realized_timestamps, read_realized_key_wide
 export parse_generator_mapping_file, parse_injector_categories, parse_generator_categories
 export mean, weighted_mean, unweighted_sum

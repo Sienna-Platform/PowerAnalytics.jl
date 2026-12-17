@@ -29,7 +29,9 @@ pages = OrderedDict(
     ],
     # TODO flesh out the how-tos, explanation
     # "How to..." => Any[#="stub" => "how_to_guides/stub.md"=#],
-    # "Explanation" => Any[#="stub" => "explanation/stub.md"=#],
+    "Explanation" => Any[
+        "Outputs Axes" => "explanation/outputs_axes.md",
+    ],
     "Reference" => Any[
         "Public API" => "reference/public.md",
         "Developers" => ["Developer Guidelines" => "reference/developer_guidelines.md",

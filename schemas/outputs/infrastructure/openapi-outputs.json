@@ -11,6 +11,9 @@
       "Attachment": {
         "$ref": "Attachment.json"
       },
+      "AggregateAxis": {
+        "$ref": "Axis.json#/$defs/AggregateAxis"
+      },
       "Axis": {
         "$ref": "Axis.json"
       },
@@ -19,9 +22,6 @@
       },
       "ComponentAxis": {
         "$ref": "Axis.json#/$defs/ComponentAxis"
-      },
-      "ContainerKind": {
-        "$ref": "common.json#/$defs/ContainerKind"
       },
       "Dataset": {
         "$ref": "Dataset.json"

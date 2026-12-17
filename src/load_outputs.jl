@@ -1,6 +1,3 @@
-# Dataset key of one full wide read.
-const _WideFrameKey = Tuple{String, String, String}
-
 """
 An outputs artifact opened for reading, with the system it describes.
 Use `load_outputs` to create one.
@@ -11,11 +8,15 @@ struct LoadedOutputs <: IS.Outputs
     system::PSY.System
     # ponytail: holds one full frame per dataset read until `o` is freed. Add an eviction rule
     # when one session reads more datasets than memory holds.
-    wide_frames::Dict{_WideFrameKey, DataFrame}
+    wide_frames::Dict{String, DataFrame}
+    # The ids of each component axis read to tell apart datasets on subset axes.
+    axis_ids::Dict{String, Set{Int64}}
 end
 
 function LoadedOutputs(reader::IS.OutputsReader, model::String, system::PSY.System)
-    return LoadedOutputs(reader, model, system, Dict{_WideFrameKey, DataFrame}())
+    return LoadedOutputs(
+        reader, model, system, Dict{String, DataFrame}(), Dict{String, Set{Int64}}(),
+    )
 end
 
 IS.get_source_data(o::LoadedOutputs) = o.system
@@ -30,6 +31,7 @@ get_model_name(o::LoadedOutputs) = o.model
 get_model(o::LoadedOutputs) = IS.get_model(get_reader(o), get_model_name(o))
 
 _get_wide_frames(o::LoadedOutputs) = o.wide_frames
+_get_axis_ids(o::LoadedOutputs) = o.axis_ids
 
 """
 Return the base power of the selected model, in MVA. Throw `ArgumentError` when the model
