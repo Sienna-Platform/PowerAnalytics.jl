@@ -81,6 +81,110 @@
                         "active",
                         "reactive"
                       ]
+                    },
+                    "ramp_direction": {
+                      "description": "The direction of the ramp limit the rows enforce.",
+                      "enum": [
+                        "up",
+                        "down"
+                      ]
+                    },
+                    "commitment_state": {
+                      "description": "The commitment state whose minimum duration the rows enforce.",
+                      "enum": [
+                        "on",
+                        "off"
+                      ]
+                    },
+                    "commitment_transition": {
+                      "description": "The start-up or shut-down term the power limit rows carry.",
+                      "enum": [
+                        "start",
+                        "stop"
+                      ]
+                    },
+                    "start_stage": {
+                      "description": "The start-up stage whose start-time limit the rows enforce.",
+                      "enum": [
+                        "hot",
+                        "warm"
+                      ]
+                    },
+                    "voltage": {
+                      "description": "The voltage quantity the rows fix or define.",
+                      "enum": [
+                        "angle",
+                        "magnitude",
+                        "real",
+                        "imaginary"
+                      ]
+                    },
+                    "current": {
+                      "description": "The current quantity the rows define or limit, or that the slack relaxes.",
+                      "enum": [
+                        "real",
+                        "imaginary",
+                        "magnitude"
+                      ]
+                    },
+                    "terminal": {
+                      "description": "The end of a branch or converter that the rows are written at.",
+                      "enum": [
+                        "from",
+                        "to"
+                      ]
+                    },
+                    "power_side": {
+                      "description": "The power the rows limit: what the device delivers to the grid (output) or draws from it (input).",
+                      "enum": [
+                        "output",
+                        "input"
+                      ]
+                    },
+                    "contingency": {
+                      "description": "The kind of component whose outage the post-contingency values model.",
+                      "enum": [
+                        "generator",
+                        "branch"
+                      ]
+                    },
+                    "octagon_facet": {
+                      "description": "The signs of the active and reactive power terms in a diagonal facet row of an apparent-power octagon.",
+                      "enum": [
+                        "plus_plus",
+                        "plus_minus",
+                        "minus_plus",
+                        "minus_minus"
+                      ]
+                    },
+                    "sign": {
+                      "description": "The sign of the variable that an absolute value bounds from below.",
+                      "enum": [
+                        "positive",
+                        "negative"
+                      ]
+                    },
+                    "relation": {
+                      "description": "The relation the rows express, or the slack relaxes, when one entry type on one component type holds more than one.",
+                      "enum": [
+                        "definition",
+                        "envelope",
+                        "exclusivity",
+                        "segment_selection",
+                        "commitment_gate",
+                        "interval_balance",
+                        "operational_limit"
+                      ]
+                    },
+                    "feedforward_source": {
+                      "description": "The entry type of the key whose values a fixed-value feedforward passes in.",
+                      "type": "string",
+                      "pattern": "^[A-Z][A-Za-z0-9]*$"
+                    },
+                    "feedforward_target": {
+                      "description": "The entry type of the variable a feedforward constrains.",
+                      "type": "string",
+                      "pattern": "^[A-Z][A-Za-z0-9]*$"
                     }
                   }
                 },

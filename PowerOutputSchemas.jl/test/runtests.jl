@@ -52,6 +52,15 @@ const REJECTED = [
         doc -> first_model(doc)["datasets"][1]["qualifiers"] = JSON.Object("direction" => "up")),
     ("qualifier value outside its list",
         doc -> first_model(doc)["datasets"][1]["qualifiers"] = JSON.Object("bound" => "lb")),
+    ("feedforward_target that is not an entry type name",
+        doc -> first_model(doc)["datasets"][1]["qualifiers"] =
+            JSON.Object("feedforward_target" => "active_power")),
+    ("feedforward_source that is empty",
+        doc -> first_model(doc)["datasets"][1]["qualifiers"] =
+            JSON.Object("feedforward_source" => "")),
+    ("feedforward_source with a type parameter",
+        doc -> first_model(doc)["datasets"][1]["qualifiers"] =
+            JSON.Object("feedforward_source" => "RegularizationVariable{ChargeSide}")),
 ]
 
 @testset "the valid fixtures follow the power convention" begin
@@ -109,6 +118,28 @@ const QUALIFIER_VALUES = (
     "reserve_scale" => ("unscaled", "deployed"),
     "reserve_side" => ("discharge", "charge"),
     "power" => ("active", "reactive"),
+    "ramp_direction" => ("up", "down"),
+    "commitment_state" => ("on", "off"),
+    "commitment_transition" => ("start", "stop"),
+    "start_stage" => ("hot", "warm"),
+    "voltage" => ("angle", "magnitude", "real", "imaginary"),
+    "current" => ("real", "imaginary", "magnitude"),
+    "terminal" => ("from", "to"),
+    "power_side" => ("output", "input"),
+    "contingency" => ("generator", "branch"),
+    "octagon_facet" => ("plus_plus", "plus_minus", "minus_plus", "minus_minus"),
+    "sign" => ("positive", "negative"),
+    "relation" => (
+        "definition",
+        "envelope",
+        "exclusivity",
+        "segment_selection",
+        "commitment_gate",
+        "interval_balance",
+        "operational_limit",
+    ),
+    "feedforward_source" => ("ActivePowerVariable", "OnVariable"),
+    "feedforward_target" => ("ActivePowerVariable", "PowerAboveMinimumVariable"),
 )
 
 @testset "qualifier $key = $value follows the power convention" for (key, values) in

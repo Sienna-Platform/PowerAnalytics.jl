@@ -231,14 +231,31 @@ A reader cannot ignore qualifiers.
 
 The power convention allows these qualifier keys:
 
-| Key                 | Values                 |
-|:------------------- |:---------------------- |
-| `bound`             | `lower`, `upper`       |
-| `flow_direction`    | `from_to`, `to_from`   |
-| `reserve_direction` | `up`, `down`           |
-| `reserve_scale`     | `unscaled`, `deployed` |
-| `reserve_side`      | `discharge`, `charge`  |
-| `power`             | `active`, `reactive`   |
+| Key                     | Values                                                                                                                   |
+|:----------------------- |:------------------------------------------------------------------------------------------------------------------------ |
+| `bound`                 | `lower`, `upper`                                                                                                         |
+| `flow_direction`        | `from_to`, `to_from`                                                                                                     |
+| `reserve_direction`     | `up`, `down`                                                                                                             |
+| `reserve_scale`         | `unscaled`, `deployed`                                                                                                   |
+| `reserve_side`          | `discharge`, `charge`                                                                                                    |
+| `power`                 | `active`, `reactive`                                                                                                     |
+| `ramp_direction`        | `up`, `down`                                                                                                             |
+| `commitment_state`      | `on`, `off`                                                                                                              |
+| `commitment_transition` | `start`, `stop`                                                                                                          |
+| `start_stage`           | `hot`, `warm`                                                                                                            |
+| `voltage`               | `angle`, `magnitude`, `real`, `imaginary`                                                                                |
+| `current`               | `real`, `imaginary`, `magnitude`                                                                                         |
+| `terminal`              | `from`, `to`                                                                                                             |
+| `power_side`            | `output`, `input`                                                                                                        |
+| `contingency`           | `generator`, `branch`                                                                                                    |
+| `octagon_facet`         | `plus_plus`, `plus_minus`, `minus_plus`, `minus_minus`                                                                   |
+| `sign`                  | `positive`, `negative`                                                                                                   |
+| `relation`              | `definition`, `envelope`, `exclusivity`, `segment_selection`, `commitment_gate`, `interval_balance`, `operational_limit` |
+| `feedforward_source`    | an entry type name, such as `ActivePowerVariable`                                                                        |
+| `feedforward_target`    | an entry type name, such as `ActivePowerVariable`                                                                        |
+
+The schema gives each key a one-line definition.
+An entry type name starts with an upper-case letter and holds only letters and digits.
 
 Two limits keep qualifiers clear.
 
