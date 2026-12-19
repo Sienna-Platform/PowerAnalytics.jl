@@ -287,7 +287,10 @@ end
     run = () -> PA.Metrics.calc_system_slack_up(make_selector(thermal), out)
     @test_throws NoOutputError run()
     msg = _error_message(run)
-    @test occursin("SystemBalanceSlackUp", msg) && occursin("ThermalStandard", msg)
+    @test occursin("SystemBalanceSlackUp", msg)
+    @test occursin("ThermalStandard $(PSY.get_name(thermal))", msg)
+    @test occursin("model $(PA.get_model_name(out))", msg)
+    @test occursin("no dataset of entry type SystemBalanceSlackUp", msg)
 end
 
 @testset "named keys compare by kind, name, and qualifiers" begin
@@ -516,6 +519,43 @@ end
     end
 end
 
+@testset "aggregate rows exclude a dataset that also has a label axis" begin
+    lines = sort!(
+        collect(PSY.get_components(PSY.Line, test_ma_sys)); by = PSY.get_name,
+    )
+    ids = Int64[IS.get_id(l) for l in lines]
+    axis = IS.AggregateAxis("branch_aggregates", 2)
+    data = IS.AggregateAxisData(
+        ["101_102_double_circuit", "L7"],
+        [ids[1:2], ids[3:3]],
+        [["Line", "Line"], ["Line"]],
+    )
+    windings = IS.LabelAxis("winding", ["primary", "secondary"])
+    key = PA.VariableName("MultiAxisVariable")
+    for (axes, holds) in
+        (([axis], true), ([axis, windings], false), ([windings, axis], false))
+        out = load_outputs(
+            write_multi_axis_outputs(
+                mktempdir(), test_ma_sys, axes, Dict("branch_aggregates" => data),
+            ),
+        )
+        model = PA.get_model(out)
+        d = only(IS.get_datasets(model))
+        @test PA._has_aggregate_rows(model, d, PA.BRANCH_AGGREGATES_AXIS) == holds
+        @test !PA._has_aggregate_rows(model, d, PA.SUBNETWORKS_AXIS)
+        if holds
+            rows = PA._read_aggregate_rows(
+                out, key, PA.BRANCH_AGGREGATES_AXIS, nothing, nothing,
+            )
+            @test rows.members["101_102_double_circuit"] == ids[1:2]
+        else
+            @test_throws NoOutputError PA._read_aggregate_rows(
+                out, key, PA.BRANCH_AGGREGATES_AXIS, nothing, nothing,
+            )
+        end
+    end
+end
+
 @testset "wide read of two component axes" begin
     areas = [PSY.get_component(PSY.Area, test_ma_sys, n) for n in ("area1", "area2")]
     outages = sort!(
@@ -544,6 +584,37 @@ end
     for (area, outage) in Iterators.product(1:2, 1:2)
         name = "area$(area)__$(o[outage])"
         @test _ma_column_matches(df, name, (area, outage), MA_STEPS)
+    end
+end
+
+@testset "the price reader finds the column of an outage and aggregate pair" begin
+    outages = sort!(
+        collect(
+            PSY.get_supplemental_attributes(
+                PSY.GeometricDistributionForcedOutage, test_ma_sys,
+            ),
+        );
+        by = IS.get_id,
+    )
+    outage_axis, outage_data = multi_axis_component_axis([outages])
+    ids = Int64[IS.get_id(l) for l in PSY.get_components(PSY.Line, test_ma_sys)]
+    labels = ["g1", "g2", "g3"]
+    aggregate_axis = IS.AggregateAxis("branch_aggregates", 3)
+    aggregate_data = IS.AggregateAxisData(
+        labels, [ids[1:1], ids[2:2], ids[3:3]], [["Line"], ["Line"], ["Line"]],
+    )
+    df = _ma_read(
+        [outage_axis, aggregate_axis],
+        Dict(
+            IS.axis_name(outage_axis) => outage_data,
+            "branch_aggregates" => aggregate_data,
+        ),
+    )
+    o = [IS.output_label(x) for x in outages]
+    for i in eachindex(outages), j in eachindex(labels)
+        column = PA._frame_column(i, j, length(labels))
+        @test names(df)[column] == "$(o[i])__$(labels[j])"
+        @test _ma_column_matches(df, names(df)[column], (i, j), MA_STEPS)
     end
 end
 

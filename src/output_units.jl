@@ -7,14 +7,15 @@ const SYSTEM_BASE_POWER_KINDS = Set([
 ])
 
 # Kinds whose natural unit has the system base in the denominator: a constraint dual in
-# USD per per-unit-hour becomes USD/MWh when divided by the base power.
+# USD per per-unit power per hour becomes USD/MWh when divided by the base power.
 const SYSTEM_BASE_PRICE_KINDS = Set(["CostPerEnergy"])
 
 """
 Return `values` of `dataset` in natural units. `SU` power quantities are multiplied
 by `base_power` when their kind is in `SYSTEM_BASE_POWER_KINDS`. `SU` prices, such as the
 dual of a power constraint, are divided by `base_power` when their kind is in
-`SYSTEM_BASE_PRICE_KINDS`. `NU` values do not change. The function does not change `values`.
+`SYSTEM_BASE_PRICE_KINDS`. A dual of a power constraint is stored per hour, so it is USD/MWh
+at any resolution. `NU` values do not change. The function does not change `values`.
 `model` names the model in error messages. Throw `ArgumentError` for `CU` and for `SU` kinds
 not in either table.
 """

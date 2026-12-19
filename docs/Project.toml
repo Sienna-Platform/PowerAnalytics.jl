@@ -20,11 +20,15 @@ StyledStrings = "f489334b-da3d-4c2e-b8f0-e476e12c162b"
 [compat]
 Documenter = "^1.7"
 
-# InfrastructureSystems is a transitive dependency only. It is listed here so that
-# `[sources]` can pin it: Pkg requires every `[sources]` entry to appear in `[deps]` or
-# `[extras]`.
+# InfrastructureSystems, PowerMatricesCore, and PowerNetworkMatrices are transitive
+# dependencies only. They are listed here so that `[sources]` can pin them: Pkg requires every
+# `[sources]` entry to appear in `[deps]` or `[extras]`.
 [extras]
 InfrastructureSystems = "2cd47ed4-ca9b-11e9-27f2-ab636a7671f1"
+PowerMatricesCore = "d468fdeb-a9d8-47d1-a5e6-1c14dd2e267b"
+PowerNetworkMatrices = "bed98974-b02a-5e2f-9fe0-a103f5c450dd"
 
 [sources]
 InfrastructureSystems = {url = "https://github.com/Sienna-Platform/InfrastructureSystems.jl", rev = "IS4"}
+PowerMatricesCore = {url = "https://github.com/Sienna-Platform/PowerNetworkMatrices.jl", rev = "psy6", subdir = "PowerMatricesCore.jl"}
+PowerNetworkMatrices = {url = "https://github.com/Sienna-Platform/PowerNetworkMatrices.jl", rev = "psy6", subdir = "PowerNetworkMatrices.jl"}

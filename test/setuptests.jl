@@ -42,6 +42,8 @@ include(joinpath(TEST_DIR, "outputs_fixture.jl"))
 import JuMP
 include(joinpath(TEST_DIR, "test_utils", "network_reduction_systems.jl"))
 include(joinpath(TEST_DIR, "test_utils", "merge_gate_model.jl"))
+include(joinpath(TEST_DIR, "test_utils", "lmp_reference.jl"))
+include(joinpath(TEST_DIR, "test_utils", "rts_model.jl"))
 
 # Depend on the PSI Simulation fixture in test/test_data/outputs_data.jl, which psy6 has
 # no equivalent for. Parked pending a rebuilt fixture.

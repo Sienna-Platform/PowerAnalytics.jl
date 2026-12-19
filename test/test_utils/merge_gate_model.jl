@@ -129,13 +129,15 @@ function _add_merge_gate_outages!(sys::PSY.System)
     return
 end
 
-"Return the System of the merge-gate model."
-function merge_gate_system()
+"Return the System of the merge-gate model, with its two branch outages when `outages`."
+function merge_gate_system(; outages::Bool = true)
     sys = _case11_with_forecast()
     _set_merge_gate_loads!(sys)
     _set_merge_gate_costs!(sys)
     _add_merge_gate_reserve!(sys)
-    _add_merge_gate_outages!(sys)
+    if outages
+        _add_merge_gate_outages!(sys)
+    end
     return sys
 end
 

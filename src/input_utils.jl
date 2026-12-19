@@ -97,11 +97,12 @@ end
 """
 The dual of an output constraint, named by its entry-type name rather than by the type itself.
 
-The dual is read in natural units: a dual of a power constraint is in USD/MWh. A dual keeps
-the sign the solver gave it. A dual of a bounded constraint has one dataset per bound, so
-pass `qualifiers`, e.g. `DualName("RangeConstraint"; qualifiers = Dict("bound" => "upper"))`,
-to select one. A read throws `ArgumentError` when the dataset's `container` annotation is
-not `"duals"`.
+A model stores the dual of a power constraint in the system base, as USD per per-unit power
+per hour, at any resolution. The reader divides it by the base power of the model, which
+gives USD/MWh. A dual keeps the sign the solver gave it. A dual of a bounded constraint has
+one dataset per bound, so pass `qualifiers`, e.g.
+`DualName("RangeConstraint"; qualifiers = Dict("bound" => "upper"))`, to select one. A read
+throws `ArgumentError` when the dataset's `container` annotation is not `"duals"`.
 
 See also: [`VariableName`](@ref)
 """
@@ -212,12 +213,22 @@ function _system_indexed_column(
     return df
 end
 
-function _system_indexed_column(::IS.Outputs, entry, comp::Component, start_time, len)
+function _system_indexed_column(
+    o::LoadedOutputs,
+    entry::AbstractNamedKey,
+    comp::Component,
+    ::Any,
+    ::Any,
+)
+    model = get_model(o)
+    entry_type = get_name(entry)
+    candidates = _entry_datasets(model, entry_type)
     throw(
         NoOutputError(
-            "$(get_name(entry)) has one row per subnetwork, selected by its reference " *
-            "ACBus, or one row per Area, not a row for $(nameof(typeof(comp))) " *
-            get_name(comp),
+            "model $(get_model_name(o)): $(nameof(typeof(comp))) $(get_name(comp)) " *
+            "selects no row of entry type $entry_type. A system-indexed read selects a " *
+            "subnetwork row by the ACBus that is its reference bus, or an Area row by the " *
+            "Area. " * _candidates_text(model, entry_type, candidates),
         ),
     )
 end
@@ -505,16 +516,26 @@ const SUBNETWORKS_AXIS = "subnetworks"
 "Aggregate axis of the parallel groups and series-chain constraint rows of branch entries."
 const BRANCH_AGGREGATES_AXIS = "branch_aggregates"
 
-# `true` when the rows of `d` are on the aggregate axis `aggregate` alone: `d` has no component
-# axis and one aggregate axis, whose name without its subset is `aggregate`.
+# The non-time axes of `d`, in the order of the dataset axes.
+function _row_axes(model::IS.OutputsModel, d::IS.OutputDataset)
+    return IS.OutputAxis[
+        axis for axis in IS.get_dataset_axes(model, d) if !_is_time_axis(axis)
+    ]
+end
+
+# The parts of the axis signature of `d` for its non-time axes, in the order of its axes.
+function _row_signature(model::IS.OutputsModel, d::IS.OutputDataset)
+    return String[
+        part for (axis, part) in
+        zip(IS.get_dataset_axes(model, d), IS.axis_signature(model, d)) if
+        !_is_time_axis(axis)
+    ]
+end
+
+# `true` when the rows of `d` are on the aggregate axis `aggregate` alone: its one non-time
+# axis is an aggregate axis whose name without its subset is `aggregate`.
 function _has_aggregate_rows(model::IS.OutputsModel, d::IS.OutputDataset, aggregate::String)
-    if !isempty(IS.component_column_types(model, d))
-        return false
-    end
-    if length(_aggregate_axis_names(model, d)) != 1
-        return false
-    end
-    return ("aggregate:" * aggregate) in IS.axis_signature(model, d)
+    return _row_signature(model, d) == [string("aggregate:", aggregate)]
 end
 
 # The datasets of `model` with the entry type of `key`, and those of them whose qualifiers
@@ -534,24 +555,10 @@ function _matching_aggregate_datasets(
     return candidates, matches
 end
 
-_push_aggregate_axis_name!(::Vector{String}, ::IS.OutputAxis) = nothing
-
-function _push_aggregate_axis_name!(names::Vector{String}, axis::IS.AggregateAxis)
-    push!(names, IS.axis_name(axis))
-    return
-end
-
-# The names of the aggregate axes of `d`, with their subsets.
-function _aggregate_axis_names(model::IS.OutputsModel, d::IS.OutputDataset)
-    names = String[]
-    for axis in IS.get_dataset_axes(model, d)
-        _push_aggregate_axis_name!(names, axis)
-    end
-    return names
-end
-
+# The name, with its subset, of the aggregate axis of `d`. `_has_aggregate_rows` accepted
+# `d`, so that axis is its one non-time axis.
 _aggregate_axis_name(model::IS.OutputsModel, d::IS.OutputDataset) =
-    only(_aggregate_axis_names(model, d))
+    IS.axis_name(only(_row_axes(model, d)))
 
 """
 Return the rows that the datasets of `o` with the entry type and qualifiers of `key` hold on
