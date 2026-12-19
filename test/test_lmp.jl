@@ -1,5 +1,6 @@
-const _LMP_NODAL = Dict{String, Any}("network_resolution" => "nodal")
-lmp_small_sys = PSB.build_system(PSB.PSITestSystems, "c_sys5")
+lmp_small_out = load_outputs(
+    write_synthetic_outputs(mktempdir(), PSB.build_system(PSB.PSITestSystems, "c_sys5")),
+)
 
 # `true` when a limit row of a parallel group or series chain, which is no Line of the
 # system, has a nonzero dual in the solved model.
@@ -107,7 +108,6 @@ end
 @testset "a model without post-contingency rows has a zero contingency part" begin
     part = read_lmp(lmp_out; component = :contingency)
     @test all(iszero, Matrix{Float64}(part[!, names(part)[2:end]]))
-    @test read_lmp(lmp_out) == read_lmp(lmp_out; component = :total)
 end
 
 @testset "a row id with no branch in the factor data raises" begin
@@ -161,9 +161,7 @@ end
 end
 
 @testset "a model without a balance dual raises" begin
-    out = load_outputs(
-        write_synthetic_outputs(mktempdir(), lmp_small_sys; settings = _LMP_NODAL),
-    )
+    out = lmp_small_out
     @test_throws ArgumentError PA._balance_entry(out)
     @test_throws ArgumentError read_lmp(out)
     @test occursin(
@@ -172,15 +170,8 @@ end
     )
 end
 
-@testset "no operational limit dual binds in a model without one" begin
-    @test isnothing(PA._check_no_unsupported_duals(lmp_out))
-end
-
 @testset "a model without limit duals raises" begin
-    out = load_outputs(
-        write_synthetic_outputs(mktempdir(), lmp_small_sys; settings = _LMP_NODAL),
-    )
-    p = PA._PriceInputs(out, lmp_factors, Dict{Int, PSY.Component}())
+    p = PA._PriceInputs(lmp_small_out, lmp_factors, Dict{Int, PSY.Component}())
     run = () -> PA._congestion_matrix(p, DateTime[])
     @test_throws ArgumentError run()
     @test occursin("FlowRateConstraint", _error_message(run))

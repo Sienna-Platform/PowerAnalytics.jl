@@ -1,7 +1,5 @@
 test_nf_sys = PSB.build_system(PSB.PSITestSystems, "c_sys5")
 
-const _NF_NODAL = Dict{String, Any}("network_resolution" => "nodal")
-
 @testset "load_network_factors refuses a $value model" for value in ("area", "system")
     dir = write_synthetic_outputs(
         mktempdir(), test_nf_sys;
@@ -23,9 +21,7 @@ end
 end
 
 @testset "load_network_factors refuses a nodal model without the attachment" begin
-    out = load_outputs(
-        write_synthetic_outputs(mktempdir(), test_nf_sys; settings = _NF_NODAL),
-    )
+    out = load_outputs(write_synthetic_outputs(mktempdir(), test_nf_sys))
     @test_throws ArgumentError load_network_factors(out)
     msg = _error_message(() -> load_network_factors(out))
     @test occursin("network_factors", msg)
@@ -34,10 +30,7 @@ end
 
 @testset "branch flows refuse variable phase shifters" begin
     out = load_outputs(
-        write_synthetic_outputs(
-            mktempdir(), test_nf_sys;
-            settings = _NF_NODAL, with_phase_shifter_angle = true,
-        ),
+        write_synthetic_outputs(mktempdir(), test_nf_sys; with_phase_shifter_angle = true),
     )
     @test_throws ArgumentError PA._compute_branch_flow_frame(out)
     @test occursin(

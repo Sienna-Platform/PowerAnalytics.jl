@@ -1,6 +1,5 @@
 const _LMPC_RATING_SCALE = 0.7
 const _LMPC_BASE_RATING_SCALE = 0.85
-const _LMPC_NODAL = Dict{String, Any}("network_resolution" => "nodal")
 
 function _lmpc_system()
     sys = deepcopy(PSB.build_system(PSB.PSISystems, "modified_RTS_GMLC_DA_sys"))
@@ -124,7 +123,7 @@ end
 @testset "a model with registered outages and no post-contingency duals raises" begin
     small = PSB.build_system(PSB.PSITestSystems, "c_sys5")
     @test_throws ArgumentError PA._check_post_contingency_duals_present(
-        load_outputs(write_synthetic_outputs(mktempdir(), small; settings = _LMPC_NODAL)),
+        load_outputs(write_synthetic_outputs(mktempdir(), small)),
         lmpc_factors,
     )
 end
