@@ -39,15 +39,6 @@ function _check_network_resolution(value, name::String)
     )
 end
 
-function _has_dataset(model::IS.OutputsModel, entry_type::String)
-    for d in IS.get_datasets(model)
-        if IS.get_entry_type(d) == entry_type
-            return true
-        end
-    end
-    return false
-end
-
 function _check_attachment_format(a::IS.OutputAttachment, model_name::String)
     if IS.get_format(a) != NETWORK_FACTORS_FORMAT
         throw(
@@ -249,7 +240,7 @@ function _check_bus_axis(
 end
 
 function _compute_branch_flow_frame(o::LoadedOutputs)
-    if _has_dataset(get_model(o), "PhaseShifterAngle")
+    if !isempty(_entry_datasets(get_model(o), "PhaseShifterAngle"))
         throw(
             ArgumentError(
                 "model $(get_model_name(o)) holds a PhaseShifterAngle dataset: variable " *

@@ -353,6 +353,10 @@ function _datasets_text(model::IS.OutputsModel, datasets::Vector{IS.OutputDatase
     return join((_dataset_text(model, d) for d in datasets), "; ")
 end
 
+function _entry_datasets(model::IS.OutputsModel, entry_type::String)
+    return filter(d -> IS.get_entry_type(d) == entry_type, IS.get_datasets(model))
+end
+
 # The datasets of `model` with the entry type of `key`, and those of them whose qualifiers
 # equal those of `key` and whose one component axis has the columns `column_types`.
 function _matching_datasets(
@@ -360,8 +364,7 @@ function _matching_datasets(
     key::AbstractNamedKey,
     column_types::Vector{String},
 )
-    entry_type = get_name(key)
-    candidates = filter(d -> IS.get_entry_type(d) == entry_type, IS.get_datasets(model))
+    candidates = _entry_datasets(model, get_name(key))
     matches = filter(
         d ->
             IS.get_qualifiers(d) == get_qualifiers(key) &&
@@ -521,8 +524,7 @@ function _matching_aggregate_datasets(
     key::AbstractNamedKey,
     aggregate::String,
 )
-    entry_type = get_name(key)
-    candidates = filter(d -> IS.get_entry_type(d) == entry_type, IS.get_datasets(model))
+    candidates = _entry_datasets(model, get_name(key))
     matches = filter(
         d ->
             IS.get_qualifiers(d) == get_qualifiers(key) &&
