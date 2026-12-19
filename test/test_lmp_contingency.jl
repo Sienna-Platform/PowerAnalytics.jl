@@ -17,41 +17,16 @@ function _lmpc_system()
     return sys
 end
 
-function _lmpc_template()
-    network = POM.NetworkModel(
-        POM.PTDFNetworkModel;
-        duals = [POM.CopperPlateBalanceConstraint],
-    )
-    template = POM.PowerOperationsProblemTemplate(network)
-    POM.set_device_model!(template, PSY.ThermalStandard, POM.ThermalDispatchNoMin)
-    POM.set_device_model!(template, PSY.RenewableDispatch, POM.RenewableFullDispatch)
-    POM.set_device_model!(template, PSY.RenewableNonDispatch, POM.FixedOutput)
-    POM.set_device_model!(template, PSY.PowerLoad, POM.StaticPowerLoad)
-    POM.set_device_model!(
-        template,
-        POM.DeviceModel(
-            PSY.Line,
-            POM.SecurityConstrainedStaticBranch;
-            duals = [POM.FlowRateConstraint, POM.PostContingencyFlowRateConstraint],
-        ),
-    )
-    POM.set_device_model!(template, PSY.HydroDispatch, POM.HydroDispatchRunOfRiver)
-    POM.set_device_model!(template, PSY.TwoWindingTransformer, POM.StaticBranch)
-    return template
-end
-
-function _lmpc_solve(sys::PSY.System)
-    model = POM.DecisionModel(
-        _lmpc_template(), sys; optimizer = HiGHS.Optimizer, horizon = Dates.Hour(24),
-    )
-    @test POM.build!(model; output_dir = mktempdir()) == IOM.ModelBuildStatus.BUILT
-    @test POM.solve!(model) == IOM.RunStatus.SUCCESSFULLY_FINALIZED
-    return model, IOM.get_output_dir(model)
-end
-
 lmpc_sys = _lmpc_system()
-lmpc_model, lmpc_dir = _lmpc_solve(lmpc_sys)
-lmpc_out = load_outputs(lmpc_dir)
+lmpc_model, lmpc_out = _solve_rts(
+    lmpc_sys,
+    POM.NetworkModel(POM.PTDFNetworkModel; duals = [POM.CopperPlateBalanceConstraint]),
+    POM.DeviceModel(
+        PSY.Line,
+        POM.SecurityConstrainedStaticBranch;
+        duals = [POM.FlowRateConstraint, POM.PostContingencyFlowRateConstraint],
+    ),
+)
 lmpc_factors = load_network_factors(lmpc_out)
 lmpc_reference = lmp_reference(lmpc_model)
 lmpc_labels = lmpc_reference.buses

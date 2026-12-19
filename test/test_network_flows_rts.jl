@@ -3,31 +3,11 @@ const _RTS_LOWERED_RATING_MW = 1.0
 
 _is_monitored_line(line::PSY.Line) = !(PSY.get_name(line) in _RTS_EXCLUDED_LINES)
 
-function _rts_template(network::POM.NetworkModel)
-    template = POM.PowerOperationsProblemTemplate(network)
-    POM.set_device_model!(template, PSY.ThermalStandard, POM.ThermalDispatchNoMin)
-    POM.set_device_model!(template, PSY.RenewableDispatch, POM.RenewableFullDispatch)
-    POM.set_device_model!(template, PSY.RenewableNonDispatch, POM.FixedOutput)
-    POM.set_device_model!(template, PSY.PowerLoad, POM.StaticPowerLoad)
-    POM.set_device_model!(
-        template,
-        POM.DeviceModel(PSY.Line, POM.StaticBranch;
-            attributes = Dict{String, Any}(
-                "device_filter" => PSY.make_selector(_is_monitored_line, PSY.Line),
-            )),
-    )
-    POM.set_device_model!(template, PSY.HydroDispatch, POM.HydroDispatchRunOfRiver)
-    POM.set_device_model!(template, PSY.TwoWindingTransformer, POM.StaticBranch)
-    return template
-end
-
-# Solve `sys`; return the model and the outputs loaded with the bundled system.
-function _solve_rts(sys::PSY.System, network::POM.NetworkModel)
-    model = POM.DecisionModel(_rts_template(network), sys;
-        optimizer = HiGHS.Optimizer, horizon = Dates.Hour(24))
-    @test POM.build!(model; output_dir = mktempdir()) == IOM.ModelBuildStatus.BUILT
-    @test POM.solve!(model) == IOM.RunStatus.SUCCESSFULLY_FINALIZED
-    return model, load_outputs(IOM.get_output_dir(model))
+function _rts_line_model()
+    return POM.DeviceModel(PSY.Line, POM.StaticBranch;
+        attributes = Dict{String, Any}(
+            "device_filter" => PSY.make_selector(_is_monitored_line, PSY.Line),
+        ))
 end
 
 _test_rating(br::PSY.ACTransmission) = PSY.get_rating(br, PSY.MVA)
@@ -55,7 +35,8 @@ PSY.set_rating!(
     rts_lowered,
     (_RTS_LOWERED_RATING_MW / PSY.get_base_power(rts_sys)) * PSY.u"SU",
 )
-_, rts_out = _solve_rts(rts_sys, POM.NetworkModel(POM.PTDFNetworkModel))
+_, rts_out =
+    _solve_rts(rts_sys, POM.NetworkModel(POM.PTDFNetworkModel), _rts_line_model())
 rts_q = PA.read_key_wide(rts_out, PA.ExpressionName("ActivePowerBalance__ACBus"))
 rts_ptdf = PNM.PTDF(rts_sys)
 rts_branches = collect(PSY.get_available_components(PSY.ACTransmission, rts_sys))
@@ -205,6 +186,7 @@ red_model, red_out = _solve_rts(
     red_sys,
     POM.NetworkModel(POM.PTDFNetworkModel;
         network_source = POM.SystemNetworkSource(_RTS_REDUCTIONS)),
+    _rts_line_model(),
 )
 red_nrd = PNM.get_network_reduction_data(
     PNM.Ybus(red_sys; network_reductions = _RTS_REDUCTIONS))

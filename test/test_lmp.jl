@@ -1,33 +1,6 @@
 const _LMP_NODAL = Dict{String, Any}("network_resolution" => "nodal")
 lmp_small_sys = PSB.build_system(PSB.PSITestSystems, "c_sys5")
 
-function _lmp_template()
-    network = POM.NetworkModel(
-        POM.PTDFNetworkModel;
-        duals = [POM.CopperPlateBalanceConstraint],
-    )
-    template = POM.PowerOperationsProblemTemplate(network)
-    POM.set_device_model!(template, PSY.ThermalStandard, POM.ThermalDispatchNoMin)
-    POM.set_device_model!(template, PSY.RenewableDispatch, POM.RenewableFullDispatch)
-    POM.set_device_model!(template, PSY.RenewableNonDispatch, POM.FixedOutput)
-    POM.set_device_model!(template, PSY.PowerLoad, POM.StaticPowerLoad)
-    POM.set_device_model!(
-        template,
-        POM.DeviceModel(PSY.Line, POM.StaticBranch; duals = [POM.FlowRateConstraint]),
-    )
-    POM.set_device_model!(template, PSY.HydroDispatch, POM.HydroDispatchRunOfRiver)
-    POM.set_device_model!(template, PSY.TwoWindingTransformer, POM.StaticBranch)
-    return template
-end
-
-function _lmp_solve(sys::PSY.System)
-    model = POM.DecisionModel(_lmp_template(), sys;
-        optimizer = HiGHS.Optimizer, horizon = Dates.Hour(24))
-    @test POM.build!(model; output_dir = mktempdir()) == IOM.ModelBuildStatus.BUILT
-    @test POM.solve!(model) == IOM.RunStatus.SUCCESSFULLY_FINALIZED
-    return model, IOM.get_output_dir(model)
-end
-
 # `true` when a limit row of a parallel group or series chain, which is no Line of the
 # system, has a nonzero dual in the solved model.
 function _lmp_aggregate_row_binds(model, sys::PSY.System)
@@ -44,8 +17,11 @@ function _lmp_aggregate_row_binds(model, sys::PSY.System)
 end
 
 lmp_sys = deepcopy(PSB.build_system(PSB.PSISystems, "modified_RTS_GMLC_DA_sys"))
-lmp_model, lmp_dir = _lmp_solve(lmp_sys)
-lmp_out = load_outputs(lmp_dir)
+lmp_model, lmp_out = _solve_rts(
+    lmp_sys,
+    POM.NetworkModel(POM.PTDFNetworkModel; duals = [POM.CopperPlateBalanceConstraint]),
+    POM.DeviceModel(PSY.Line, POM.StaticBranch; duals = [POM.FlowRateConstraint]),
+)
 lmp_factors = load_network_factors(lmp_out)
 lmp_reference_prices = lmp_reference(lmp_model)
 lmp_labels = lmp_reference_prices.buses
