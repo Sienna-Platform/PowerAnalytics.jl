@@ -222,7 +222,7 @@ function _system_indexed_column(
 )
     model = get_model(o)
     entry_type = get_name(entry)
-    candidates = filter(d -> IS.get_entry_type(d) == entry_type, IS.get_datasets(model))
+    candidates = _entry_datasets(model, entry_type)
     throw(
         NoOutputError(
             "model $(get_model_name(o)): $(nameof(typeof(comp))) $(get_name(comp)) " *
