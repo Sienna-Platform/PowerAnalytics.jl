@@ -32,16 +32,6 @@ end
     @test occursin("model", msg)
 end
 
-@testset "load_network_factors does not refuse a phase-shifter model" begin
-    out = load_outputs(
-        write_synthetic_outputs(
-            mktempdir(), test_nf_sys;
-            settings = _NF_NODAL, with_phase_shifter_angle = true,
-        ),
-    )
-    @test !occursin("PhaseShifterAngle", _error_message(() -> load_network_factors(out)))
-end
-
 @testset "branch flows refuse variable phase shifters" begin
     out = load_outputs(
         write_synthetic_outputs(

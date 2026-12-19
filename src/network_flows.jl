@@ -39,15 +39,6 @@ function _check_network_resolution(value, name::String)
     )
 end
 
-function _has_dataset(model::IS.OutputsModel, entry_type::String)
-    for d in IS.get_datasets(model)
-        if IS.get_entry_type(d) == entry_type
-            return true
-        end
-    end
-    return false
-end
-
 function _check_attachment_format(a::IS.OutputAttachment, model_name::String)
     if IS.get_format(a) != NETWORK_FACTORS_FORMAT
         throw(
@@ -249,7 +240,7 @@ function _check_bus_axis(
 end
 
 function _compute_branch_flow_frame(o::LoadedOutputs)
-    if _has_dataset(get_model(o), "PhaseShifterAngle")
+    if !isempty(_entry_datasets(get_model(o), "PhaseShifterAngle"))
         throw(
             ArgumentError(
                 "model $(get_model_name(o)) holds a PhaseShifterAngle dataset: variable " *
@@ -409,11 +400,16 @@ function network_flow_coverage(o::LoadedOutputs)
     )
 end
 
-function _branch_flow_column(
+"""
+Flow in MW of an AC branch, computed from the network factors of the model and the
+`ActivePowerBalance` of its buses. Per-winding flows of a three-winding transformer are not
+supported yet; the method throws `NoOutputError`.
+"""
+function _network_branch_flow(
     out::LoadedOutputs,
-    comp::PSY.ACTransmission,
-    start_time,
-    len,
+    comp::PSY.ACTransmission;
+    start_time::Union{Nothing, DateTime} = nothing,
+    len::Union{Int, Nothing} = nothing,
 )
     frame = _branch_flow_frame(out)
     label = _branch_label(comp)
@@ -448,20 +444,6 @@ function _no_winding_metric(name::String, comp::PSY.ThreeWindingTransformer)
         ),
     )
     return
-end
-
-"""
-Flow in MW of an AC branch, computed from the network factors of the model and the
-`ActivePowerBalance` of its buses. Per-winding flows of a three-winding transformer are not
-supported yet; the method throws `NoOutputError`.
-"""
-function _network_branch_flow(
-    out::LoadedOutputs,
-    comp::PSY.ACTransmission;
-    start_time::Union{Nothing, DateTime} = nothing,
-    len::Union{Int, Nothing} = nothing,
-)
-    return _branch_flow_column(out, comp, start_time, len)
 end
 
 function _network_branch_flow(
@@ -502,7 +484,7 @@ function _rating_violation(
     start_time::Union{Nothing, DateTime} = nothing,
     len::Union{Int, Nothing} = nothing,
 )
-    flow = _branch_flow_column(out, comp, start_time, len)
+    flow = _network_branch_flow(out, comp; start_time = start_time, len = len)
     return _violation_column(flow, comp)
 end
 
