@@ -70,6 +70,25 @@ function _mg_binding_rows(model, entry_type::Type)
     return rows
 end
 
+# Test each part of the LMPs of `out` against `reference`; return the parts by name.
+function _mg_test_prices(out, reference)
+    expected = Dict(
+        :energy => reference.energy,
+        :congestion => reference.congestion,
+        :contingency => reference.contingency,
+        :total => reference.energy .+ reference.congestion .+ reference.contingency,
+    )
+    parts = Dict(part => read_lmp(out; component = part) for part in keys(expected))
+    for (part, frame) in parts
+        @test names(frame) == [DATETIME_COL; reference.buses]
+        @test DataFrames.nrow(frame) == size(expected[part], 1)
+        for (j, bus) in enumerate(reference.buses)
+            @test frame[!, bus] ≈ expected[part][:, j] atol = 1e-6
+        end
+    end
+    return parts
+end
+
 # The name of the reference bus of the only subnetwork of `model`.
 function _mg_reference_bus(model)
     network = IOM.get_network_model(IOM.get_template(model))
@@ -95,27 +114,7 @@ end
                 axes(total, 1),
             )
 
-            out = load_outputs(dir)
-            parts = (
-                energy = read_lmp(out; component = :energy),
-                congestion = read_lmp(out; component = :congestion),
-                contingency = read_lmp(out; component = :contingency),
-                total = read_lmp(out),
-            )
-            expected = (
-                energy = reference.energy,
-                congestion = reference.congestion,
-                contingency = reference.contingency,
-                total = total,
-            )
-            for part in keys(parts)
-                frame = parts[part]
-                @test names(frame) == [DATETIME_COL; reference.buses]
-                @test DataFrames.nrow(frame) == size(expected[part], 1)
-                for (j, bus) in enumerate(reference.buses)
-                    @test frame[!, bus] ≈ expected[part][:, j] atol = 1e-6
-                end
-            end
+            parts = _mg_test_prices(load_outputs(dir), reference)
 
             # No limit binds on a unit strictly inside its limits, so the price at its bus
             # is its cost in USD/MWh, and the energy price is the cost of such a unit at the
@@ -128,9 +127,9 @@ end
             for (t, unit) in marginal
                 cost = costs[PSY.get_name(unit)]
                 bus = PSY.get_name(PSY.get_bus(unit))
-                @test parts.total[t, bus] ≈ cost atol = 1e-6
+                @test parts[:total][t, bus] ≈ cost atol = 1e-6
                 if bus == reference_bus
-                    @test parts.energy[t, bus] ≈ cost atol = 1e-6
+                    @test parts[:energy][t, bus] ≈ cost atol = 1e-6
                 end
             end
         end
@@ -177,10 +176,7 @@ end
 # The merge-gate system with the generator contingency and no branch outage, so that the
 # factor data registers no outage.
 function _mg_g1_only_system()
-    sys = _case11_with_forecast()
-    _set_merge_gate_loads!(sys)
-    _set_merge_gate_costs!(sys)
-    _add_merge_gate_reserve!(sys)
+    sys = merge_gate_system(; outages = false)
     _mg_add_g1_outage!(sys)
     return sys
 end
@@ -228,19 +224,7 @@ end
         @test all(d -> isempty(_mg_nonzero_rows(out, d)), datasets)
         reference = lmp_reference(model)
         @test any(!iszero, reference.contingency)
-        expected = (
-            energy = reference.energy,
-            congestion = reference.congestion,
-            contingency = reference.contingency,
-            total = reference.energy .+ reference.congestion .+ reference.contingency,
-        )
-        for part in keys(expected)
-            frame = read_lmp(out; component = part)
-            @test names(frame) == [DATETIME_COL; reference.buses]
-            for (j, bus) in enumerate(reference.buses)
-                @test frame[!, bus] ≈ expected[part][:, j] atol = 1e-6
-            end
-        end
+        _mg_test_prices(out, reference)
     end
 
     @testset "a nonzero dual throws" begin
