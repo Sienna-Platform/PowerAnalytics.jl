@@ -56,6 +56,14 @@ function test_metric(::Val{:calc_capacity_factor})
     @test calc_capacity_factor(make_selector(RenewableDispatch), results_uc) isa ResultType
 end
 
+function test_metric(::Val{:calc_reserve_requirement})
+    @test calc_reserve_requirement(
+        make_selector(VariableReserve{ReserveUp}),
+        results_uc,
+    ) isa
+          ResultType
+end
+
 function test_metric(::Val{:calc_curtailment})
     # TODO broken for groupby = :each?
     @test calc_curtailment(make_selector(RenewableDispatch; groupby = :all), results_uc) isa
@@ -237,6 +245,50 @@ end
     )
     @test_throws NoResultError calc_reg(make_selector(non_contributing), results_uc)
     @test_throws NoResultError calc_reg(make_selector(first(contributing)), results_ed)
+end
+
+@testset "Test calc_reserve_requirement" begin
+    sys = get_system(results_uc)
+    reg = get_component(VariableReserve{ReserveUp}, sys, "REG1")
+
+    # Reads the per-service parameter, whose single column is the service
+    key = PSI.ParameterKey(
+        PSI.RequirementTimeSeriesParameter, VariableReserve{ReserveUp}, "REG1")
+    raw = only(
+        values(
+            PSI.read_results_with_keys(results_uc, [key];
+                table_format = IS.TableFormat.WIDE),
+        ),
+    )
+    single = calc_reserve_requirement(make_selector(reg), results_uc)
+    @test get_time_vec(single) == raw[!, DATETIME_COL]
+    @test get_data_vec(single) == raw[!, "REG1"]
+
+    # Same units as the provision: the test case has no reserve slack, so the contributing
+    # devices meet the requirement exactly
+    calc_reg = make_calc_reserve_provision(reg)
+    provision = sum(
+        get_data_vec(calc_reg(make_selector(comp), results_uc)) for
+        comp in get_contributing_devices(sys, reg)
+    )
+    @test provision ≈ get_data_vec(single)
+
+    # A `groupby = :all` type selector matches the single-service result (REG1 is the
+    # only upward reserve in the test system)
+    all_up = make_selector(VariableReserve{ReserveUp}; groupby = :all)
+    @test get_data_vec(calc_reserve_requirement(all_up, results_uc)) ≈ get_data_vec(single)
+
+    # Respects the time window like the other metrics
+    t0 = raw[3, DATETIME_COL]
+    windowed =
+        calc_reserve_requirement(make_selector(reg), results_uc; initial_time = t0,
+            horizon = 4)
+    @test get_time_vec(windowed) == raw[3:6, DATETIME_COL]
+
+    # A non-service component, and results without the reserve, have no requirement
+    thermal = first(get_components(ThermalStandard, sys))
+    @test_throws NoResultError calc_reserve_requirement(make_selector(thermal), results_uc)
+    @test_throws NoResultError calc_reserve_requirement(make_selector(reg), results_ed)
 end
 
 # Regression test for https://github.com/Sienna-Platform/PowerAnalytics.jl/issues/54.
