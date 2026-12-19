@@ -287,7 +287,8 @@ end
     run = () -> PA.Metrics.calc_system_slack_up(make_selector(thermal), out)
     @test_throws NoOutputError run()
     msg = _error_message(run)
-    @test occursin("SystemBalanceSlackUp", msg) && occursin("ThermalStandard", msg)
+    @test occursin("SystemBalanceSlackUp", msg)
+    @test occursin("ThermalStandard $(PSY.get_name(thermal))", msg)
     @test occursin("model $(PA.get_model_name(out))", msg)
     @test occursin("no dataset of entry type SystemBalanceSlackUp", msg)
 end
