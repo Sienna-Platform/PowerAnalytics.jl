@@ -64,12 +64,7 @@ end
     @test PA.get_base_power(load_outputs(dir)) == FIXTURE_BASE_POWER
 end
 
-@testset "get_base_power throws when settings lack base_power" begin
+@testset "load_outputs rejects a model without base_power" begin
     dir = write_synthetic_outputs(mktempdir(), test_lo_sys; with_base_power = false)
-    out = load_outputs(dir, test_lo_sys)
-    @test_throws ArgumentError PA.get_base_power(out)
-    @test occursin(
-        "model model has no base_power",
-        _error_message(() -> PA.get_base_power(out)),
-    )
+    @test_throws Exception load_outputs(dir, test_lo_sys)
 end

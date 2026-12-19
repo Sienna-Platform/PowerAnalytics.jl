@@ -19,3 +19,12 @@ StyledStrings = "f489334b-da3d-4c2e-b8f0-e476e12c162b"
 
 [compat]
 Documenter = "^1.7"
+
+# InfrastructureSystems is a transitive dependency only. It is listed here so that
+# `[sources]` can pin it: Pkg requires every `[sources]` entry to appear in `[deps]` or
+# `[extras]`.
+[extras]
+InfrastructureSystems = "2cd47ed4-ca9b-11e9-27f2-ab636a7671f1"
+
+[sources]
+InfrastructureSystems = {url = "https://github.com/Sienna-Platform/InfrastructureSystems.jl", rev = "IS4"}

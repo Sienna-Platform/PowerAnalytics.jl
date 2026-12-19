@@ -165,11 +165,17 @@ function read_component_output(
 end
 
 """
-Fetch one component's column from a `PSY.System`-keyed entry.
+Fetch one column of a system-wide entry, such as the system balance slacks, whose rows are
+the model's balance regions.
 
-The model's index set decides the columns — reference buses under the bus-balance network
-models, `PSY.Area` under the area ones — so `comp` must be one of them. A `System`-keyed
-entry carries one column per index member, not a single system-wide column.
+Under `CopperPlateNetworkModel` and `PTDFNetworkModel` the entry has one row per
+subnetwork, on the `subnetworks` aggregate axis, and the members of a row are the buses of
+its subnetwork. `comp` is then the `PSY.ACBus` that is the reference bus of a subnetwork,
+and the column, named by the bus, holds its subnetwork's row. Under the area-balance network
+models the entry is on a `PSY.Area` component axis, and `comp` is a `PSY.Area`.
+
+Throw `NoOutputError` when no subnetwork row holds the bus `comp`, when the bus is not the
+reference bus of the row that holds it, or when `comp` is neither a bus nor an area.
 """
 function read_system_indexed_output(
     outputs::IS.Outputs,
@@ -178,8 +184,84 @@ function read_system_indexed_output(
     start_time::Union{Nothing, DateTime} = nothing,
     len::Union{Int, Nothing} = nothing,
 )
-    df = _entry_frame(outputs, entry, PSY.System, start_time, len)
-    return _select_component_column(df, comp, entry)
+    return _system_indexed_column(outputs, entry, comp, start_time, len)
+end
+
+function _system_indexed_column(
+    o::LoadedOutputs,
+    entry::AbstractNamedKey,
+    area::PSY.Area,
+    start_time,
+    len,
+)
+    df = _entry_frame(o, entry, area, start_time, len)
+    return _select_component_column(df, area, entry)
+end
+
+function _system_indexed_column(
+    o::LoadedOutputs,
+    entry::AbstractNamedKey,
+    bus::PSY.ACBus,
+    start_time,
+    len,
+)
+    rows = _read_aggregate_rows(o, entry, SUBNETWORKS_AXIS, start_time, len)
+    label = _subnetwork_row(o, entry, bus, rows)
+    df = rows.frame[:, [DATETIME_COL, label]]
+    DataFrames.rename!(df, label => get_name(bus))
+    return df
+end
+
+function _system_indexed_column(::IS.Outputs, entry, comp::Component, start_time, len)
+    throw(
+        NoOutputError(
+            "$(get_name(entry)) has one row per subnetwork, selected by its reference " *
+            "ACBus, or one row per Area, not a row for $(nameof(typeof(comp))) " *
+            get_name(comp),
+        ),
+    )
+end
+
+# The label of the subnetwork row of `rows` whose reference bus is `bus`. A subnetwork row is
+# labeled with the number of its reference bus.
+function _subnetwork_row(
+    o::LoadedOutputs,
+    entry::AbstractNamedKey,
+    bus::PSY.ACBus,
+    rows::NamedTuple,
+)
+    id = IS.get_id(bus)
+    holding = sort!([label for (label, ids) in rows.members if id in ids])
+    bus_text = "ACBus $(get_name(bus)) (number $(PSY.get_number(bus)), id $id)"
+    if isempty(holding)
+        throw(
+            NoOutputError(
+                "model $(get_model_name(o)): no subnetwork row of entry type " *
+                "$(get_name(entry)) holds $bus_text. The rows are " *
+                join(sort!(collect(keys(rows.members))), ", "),
+            ),
+        )
+    end
+    if length(holding) > 1
+        throw(
+            ArgumentError(
+                "model $(get_model_name(o)): $bus_text is a member of the subnetwork rows " *
+                join(("$l (dataset $(rows.datasets[l]))" for l in holding), ", ") *
+                " of entry type $(get_name(entry))",
+            ),
+        )
+    end
+    label = only(holding)
+    if label != string(PSY.get_number(bus))
+        throw(
+            NoOutputError(
+                "model $(get_model_name(o)): $bus_text is in the subnetwork row $label " *
+                "of dataset $(rows.datasets[label]), whose reference bus is bus number " *
+                "$label. Select the reference bus of each subnetwork.",
+            ),
+        )
+    end
+    return label
 end
 
 # WIDE READ OF A LoadedOutputs
@@ -271,6 +353,10 @@ function _datasets_text(model::IS.OutputsModel, datasets::Vector{IS.OutputDatase
     return join((_dataset_text(model, d) for d in datasets), "; ")
 end
 
+function _entry_datasets(model::IS.OutputsModel, entry_type::String)
+    return filter(d -> IS.get_entry_type(d) == entry_type, IS.get_datasets(model))
+end
+
 # The datasets of `model` with the entry type of `key`, and those of them whose qualifiers
 # equal those of `key` and whose one component axis has the columns `column_types`.
 function _matching_datasets(
@@ -278,8 +364,7 @@ function _matching_datasets(
     key::AbstractNamedKey,
     column_types::Vector{String},
 )
-    entry_type = get_name(key)
-    candidates = filter(d -> IS.get_entry_type(d) == entry_type, IS.get_datasets(model))
+    candidates = _entry_datasets(model, get_name(key))
     matches = filter(
         d ->
             IS.get_qualifiers(d) == get_qualifiers(key) &&
@@ -412,6 +497,120 @@ function _axis_ids(o::LoadedOutputs, name::String)
         data = IS.read_axis_data(get_reader(o), get_model_name(o), name)
         return Set{Int64}(IS.get_ids(data))
     end
+end
+
+# AGGREGATE ROWS
+"Aggregate axis of the rows of a `System`-keyed entry: one row per subnetwork."
+const SUBNETWORKS_AXIS = "subnetworks"
+"Aggregate axis of the parallel groups and series-chain constraint rows of branch entries."
+const BRANCH_AGGREGATES_AXIS = "branch_aggregates"
+
+# `true` when the rows of `d` are on the aggregate axis `aggregate` alone: `d` has no component
+# axis and one aggregate axis, whose name without its subset is `aggregate`.
+function _has_aggregate_rows(model::IS.OutputsModel, d::IS.OutputDataset, aggregate::String)
+    if !isempty(IS.component_column_types(model, d))
+        return false
+    end
+    if length(_aggregate_axis_names(model, d)) != 1
+        return false
+    end
+    return ("aggregate:" * aggregate) in IS.axis_signature(model, d)
+end
+
+# The datasets of `model` with the entry type of `key`, and those of them whose qualifiers
+# equal those of `key` and whose rows are on the aggregate axis `aggregate`.
+function _matching_aggregate_datasets(
+    model::IS.OutputsModel,
+    key::AbstractNamedKey,
+    aggregate::String,
+)
+    candidates = _entry_datasets(model, get_name(key))
+    matches = filter(
+        d ->
+            IS.get_qualifiers(d) == get_qualifiers(key) &&
+                _has_aggregate_rows(model, d, aggregate),
+        candidates,
+    )
+    return candidates, matches
+end
+
+_push_aggregate_axis_name!(::Vector{String}, ::IS.OutputAxis) = nothing
+
+function _push_aggregate_axis_name!(names::Vector{String}, axis::IS.AggregateAxis)
+    push!(names, IS.axis_name(axis))
+    return
+end
+
+# The names of the aggregate axes of `d`, with their subsets.
+function _aggregate_axis_names(model::IS.OutputsModel, d::IS.OutputDataset)
+    names = String[]
+    for axis in IS.get_dataset_axes(model, d)
+        _push_aggregate_axis_name!(names, axis)
+    end
+    return names
+end
+
+_aggregate_axis_name(model::IS.OutputsModel, d::IS.OutputDataset) =
+    only(_aggregate_axis_names(model, d))
+
+"""
+Return the rows that the datasets of `o` with the entry type and qualifiers of `key` hold on
+the aggregate axis `aggregate`, as a named tuple:
+
+  - `frame`: `$DATETIME_COL` and one column per row, named by its row label, in natural units;
+  - `members`: the ids of the members of each row, by row label;
+  - `datasets`: the name of the dataset that holds each row, by row label.
+
+The datasets of one entry type can split the rows of one aggregate axis over subset axes,
+such as the parallel groups that each concrete branch type writes; the read joins them.
+A row label names its row and is never parsed. Throw `NoOutputError` when no dataset
+matches. Throw `ArgumentError` when two datasets hold a row with the same label, or when a
+dataset's `container` annotation does not match the kind of `key`.
+"""
+function _read_aggregate_rows(
+    o::LoadedOutputs,
+    key::AbstractNamedKey,
+    aggregate::String,
+    start_time,
+    len,
+)
+    model = get_model(o)
+    entry_type = get_name(key)
+    candidates, matches = _matching_aggregate_datasets(model, key, aggregate)
+    if isempty(matches)
+        throw(
+            NoOutputError(
+                "model $(get_model_name(o)): no dataset of entry type $entry_type has " *
+                "qualifiers $(_qualifier_text(get_qualifiers(key))) and rows on the " *
+                "aggregate axis $aggregate. " *
+                _candidates_text(model, entry_type, candidates),
+            ),
+        )
+    end
+    members = Dict{String, Vector{Int64}}()
+    datasets = Dict{String, String}()
+    frames = DataFrame[]
+    for d in matches
+        _check_container(o, d, key)
+        data = IS.read_axis_data(
+            get_reader(o), get_model_name(o), _aggregate_axis_name(model, d),
+        )
+        for (row, label) in enumerate(IS.get_labels(data))
+            if haskey(members, label)
+                throw(
+                    ArgumentError(
+                        "model $(get_model_name(o)): datasets $(datasets[label]) and " *
+                        "$(IS.get_name(d)) of entry type $entry_type both hold an " *
+                        "aggregate row labeled $label",
+                    ),
+                )
+            end
+            members[label] = collect(IS.get_member_ids(data, row))
+            datasets[label] = IS.get_name(d)
+        end
+        push!(frames, _wide_frame(o, d, start_time, len))
+    end
+    return (frame = hcat_timed_dfs(frames...), members = members, datasets = datasets)
 end
 
 # The name of each row of a non-time axis. A component row joins the labels of its columns

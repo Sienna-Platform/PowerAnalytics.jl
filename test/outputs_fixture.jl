@@ -8,6 +8,7 @@ const FIXTURE_DATASET_OFFSETS = Dict(
     "NodalBalanceConstraint" => 0.875,
     "FlowRateConstraint" => 0.0625,
     "PowerAboveMinimumVariable" => 0.125,
+    "PhaseShifterAngle" => 0.0,
 )
 
 # Container, quantity kind, unit system, and natural units of each fixture entry type.
@@ -19,6 +20,7 @@ const FIXTURE_ENTRY_UNITS = Dict(
     "ActivePowerTimeSeriesParameter" => ("parameters", "ActivePower", IS.SU, ""),
     "FlowRateConstraint" => ("duals", "CostPerEnergy", IS.SU, ""),
     "PowerAboveMinimumVariable" => ("variables", "ActivePower", IS.SU, ""),
+    "PhaseShifterAngle" => ("variables", "Angle", IS.NU, "rad"),
 )
 
 function _error_message(f)
@@ -86,7 +88,11 @@ function _fixture_dataset(
     )
 end
 
-function _fixture_datasets(with_bounds::Bool, with_subsets::Bool)
+function _fixture_datasets(
+    with_bounds::Bool,
+    with_subsets::Bool,
+    with_phase_shifter_angle::Bool,
+)
     datasets = [
         _fixture_dataset("ActivePowerVariable", PSY.ThermalStandard),
         _fixture_dataset("ProductionCostExpression", PSY.ThermalStandard),
@@ -94,6 +100,9 @@ function _fixture_datasets(with_bounds::Bool, with_subsets::Bool)
         _fixture_dataset("NodalBalanceConstraint", PSY.ACBus),
         _fixture_dataset("ActivePowerTimeSeriesParameter", PSY.PowerLoad),
     ]
+    if with_phase_shifter_angle
+        push!(datasets, _fixture_dataset("PhaseShifterAngle", PSY.ACBus))
+    end
     if with_bounds
         push!(
             datasets,
@@ -139,7 +148,9 @@ end
 """
     write_synthetic_outputs(dir, sys; model_type = "decision", executions = 2, horizon = 4,
         interval_steps = 2, status = :success, models = ["model"], with_base_power = true,
-        nan_execution = 0, with_bounds = false, with_subsets = false) -> dir
+        with_network_resolution = true, nan_execution = 0, settings = Dict(),
+        with_phase_shifter_angle = false, attachments = [], with_bounds = false,
+        with_subsets = false) -> dir
 
 Write a small outputs artifact for `sys` into `dir`, and the bundle of `sys` beside it.
 Every model holds these datasets, each named `<entry type>__<component type>` and annotated
@@ -154,7 +165,8 @@ with its container:
 | `ActivePowerTimeSeriesParameter` | `PowerLoad` | SU, `ActivePower` | `parameters` |
 
 and the table `optimizer_stats` (`execution` i64, `objective` f64, one row per execution).
-The settings hold `base_power = FIXTURE_BASE_POWER`. Component labels are sorted names.
+The settings hold `base_power = FIXTURE_BASE_POWER` and `network_resolution = "nodal"`.
+Component labels are sorted names.
 `with_bounds = true` adds the `FlowRateConstraint` duals `FlowRateConstraint__Line__lb`
 (qualifiers `bound = lower`) and `FlowRateConstraint__Line__ub` (`bound = upper`) on `Line`,
 both SU `CostPerEnergy`.
@@ -172,15 +184,22 @@ Cell values: `10000e + 100c + h + offset`. `e` is the execution (1-based), `c` t
 of the label, `h` the horizon or time step (1-based). The offset is 0.0 for
 `ActivePowerVariable`, 0.25 for `ProductionCostExpression`, 0.5 for `VoltageMagnitude`,
 0.75 for `ActivePowerTimeSeriesParameter`, 0.875 for `NodalBalanceConstraint`, 0.0625
-for `FlowRateConstraint`, and 0.125 for `PowerAboveMinimumVariable`. The `lb` dual holds the
-negated values of the `ub` dual, and the `south` dataset the negated values of the `north`
-one; `c` counts within the subset.
+for `FlowRateConstraint`, 0.125 for `PowerAboveMinimumVariable`, and 0.0 for
+`PhaseShifterAngle`. The `lb` dual holds the negated values of the `ub` dual, and the `south`
+dataset the negated values of the `north` one; `c` counts within the subset.
 The system must hold at least one `PowerLoad`.
 For emulation `e` is 1. Table values: `execution = 1:executions`, `objective = 1000.0 * e`.
 
-`with_base_power = false` leaves `base_power` out of the settings. `nan_execution = e` writes every
-execution but `e` and leaves the document RUNNING, so execution `e` reads back as the HDF5
-fill value (`NaN`).
+`settings` is merged into the settings of each model after `base_power` and
+`network_resolution`.
+`with_phase_shifter_angle = true` adds a `PhaseShifterAngle` dataset (NU, `Angle`, container
+`variables`) on the `ACBus` axis. `attachments` is declared in each model; the writer writes
+each one as an empty group.
+
+`with_base_power = false` leaves `base_power` out of the settings.
+`with_network_resolution = false` leaves `network_resolution` out. `nan_execution = e` writes
+every execution but `e` and leaves the document RUNNING, so execution `e` reads back as the
+HDF5 fill value (`NaN`).
 
 `status` is `:success`, `:failed`, or `:running`. `:running` leaves the document as the
 writer first wrote it.
@@ -195,7 +214,11 @@ function write_synthetic_outputs(
     status::Symbol = :success,
     models::Vector{String} = ["model"],
     with_base_power::Bool = true,
+    with_network_resolution::Bool = true,
     nan_execution::Int = 0,
+    settings::Dict{String, Any} = Dict{String, Any}(),
+    with_phase_shifter_angle::Bool = false,
+    attachments::Vector{IS.OutputAttachment} = IS.OutputAttachment[],
     with_bounds::Bool = false,
     with_subsets::Bool = false,
 )
@@ -208,7 +231,7 @@ function write_synthetic_outputs(
     if !is_decision
         n_exec = 1
     end
-    datasets = _fixture_datasets(with_bounds, with_subsets)
+    datasets = _fixture_datasets(with_bounds, with_subsets, with_phase_shifter_angle)
     axis_keys = unique(d.axis_key for d in datasets)
     labels = Dict(
         (C, subset) => _fixture_subset_labels(_fixture_labels(sys, C), subset) for
@@ -242,16 +265,21 @@ function write_synthetic_outputs(
                 d, IS.OutputAxis[lead..., component_axes[d.axis_key], tail...],
             ) for d in datasets
         ]
-        settings = Dict{String, Any}()
+        model_settings = Dict{String, Any}()
         if with_base_power
-            settings["base_power"] = FIXTURE_BASE_POWER
+            model_settings["base_power"] = FIXTURE_BASE_POWER
         end
+        if with_network_resolution
+            model_settings["network_resolution"] = "nodal"
+        end
+        merge!(model_settings, settings)
         push!(
             doc_models,
             IS.OutputsModel(;
                 name = name, model_type = model_type, source_data_uuid = uuid,
                 supports_realized_values_post_calculation = false,
-                settings = settings,
+                settings = model_settings,
+                attachments = attachments,
                 axes = IS.OutputAxis[
                     lead...,
                     (component_axes[k] for k in axis_keys)...,
@@ -296,6 +324,9 @@ function write_synthetic_outputs(
             w, name, "optimizer_stats",
             (execution = collect(1:n_exec), objective = [1000.0 * e for e in 1:n_exec]),
         )
+        for attachment in attachments
+            IS.write_attachment!(Returns(nothing), w, name, IS.get_name(attachment))
+        end
     end
     PSY.to_file(sys, joinpath(dir, bundle))
     if nan_execution > 0
@@ -438,7 +469,10 @@ function write_multi_axis_outputs(
     model = IS.OutputsModel(;
         name = "model", model_type = model_type, source_data_uuid = uuid,
         supports_realized_values_post_calculation = false,
-        settings = Dict{String, Any}("base_power" => FIXTURE_BASE_POWER),
+        settings = Dict{String, Any}(
+            "base_power" => FIXTURE_BASE_POWER,
+            "network_resolution" => "nodal",
+        ),
         axes = all_axes, datasets = [dataset],
         tables = [
             IS.OutputTable(
