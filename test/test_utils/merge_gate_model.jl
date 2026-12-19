@@ -177,14 +177,13 @@ end
 
 """
 Build and solve the merge-gate model of `system` and `template` with HiGHS, writing its
-outputs under `output_dir`. Call `after_build(model)` between the build and the solve. Return
-the model and the directory of its outputs file. Throw if the build or the solve fails.
+outputs under `output_dir`. Return the model and the directory of its outputs file. Throw if
+the build or the solve fails.
 """
 function merge_gate_model(;
     system::PSY.System = merge_gate_system(),
     template = merge_gate_template(),
     output_dir::AbstractString = mktempdir(; cleanup = true),
-    after_build::Function = model -> nothing,
 )
     model = POM.DecisionModel(template, system; optimizer = MERGE_GATE_OPTIMIZER)
     log_file = joinpath(output_dir, "operation_problem.log")
@@ -192,7 +191,6 @@ function merge_gate_model(;
     if build_status != IOM.ModelBuildStatus.BUILT
         error("The merge-gate model did not build: $build_status. See $log_file.")
     end
-    after_build(model)
     run_status = POM.solve!(model)
     if run_status != IOM.RunStatus.SUCCESSFULLY_FINALIZED
         error("The merge-gate model did not solve: $run_status. See $log_file.")
