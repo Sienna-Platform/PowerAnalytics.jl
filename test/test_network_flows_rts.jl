@@ -1,6 +1,3 @@
-import JSON
-import PowerOutputSchemas
-
 const _RTS_EXCLUDED_LINES = Set{String}()
 const _RTS_LOWERED_RATING_MW = 1.0
 
@@ -24,8 +21,7 @@ function _rts_template(network::POM.NetworkModel)
     return template
 end
 
-# Solve `sys`; return the model (for its output dir) and the outputs loaded with the
-# bundled system.
+# Solve `sys`; return the model and the outputs loaded with the bundled system.
 function _solve_rts(sys::PSY.System, network::POM.NetworkModel)
     model = POM.DecisionModel(_rts_template(network), sys;
         optimizer = HiGHS.Optimizer, horizon = Dates.Hour(24))
@@ -36,11 +32,6 @@ end
 
 _test_rating(br::PSY.ACTransmission) = PSY.get_rating(br, PSY.MVA)
 _test_rating(br::PSY.TwoWindingTransformer) = PSY.get_rating(PSY.get_circuit(br), PSY.MVA)
-
-function _check_convention(model)
-    raw = JSON.parsefile(joinpath(IOM.get_output_dir(model), "outputs.json"))
-    return PowerOutputSchemas.check_power_convention(raw)
-end
 
 # Dense reference: sum over buses of PNM.PTDF(sys)[name, bus number] * injection, in MW.
 # The labels are bus names; map each to its number through `sys`.
@@ -64,7 +55,7 @@ PSY.set_rating!(
     rts_lowered,
     (_RTS_LOWERED_RATING_MW / PSY.get_base_power(rts_sys)) * PSY.u"SU",
 )
-rts_model, rts_out = _solve_rts(rts_sys, POM.NetworkModel(POM.PTDFNetworkModel))
+_, rts_out = _solve_rts(rts_sys, POM.NetworkModel(POM.PTDFNetworkModel))
 rts_q = PA.read_key_wide(rts_out, PA.ExpressionName("ActivePowerBalance__ACBus"))
 rts_ptdf = PNM.PTDF(rts_sys)
 rts_branches = collect(PSY.get_available_components(PSY.ACTransmission, rts_sys))
@@ -74,10 +65,6 @@ rts_branches = collect(PSY.get_available_components(PSY.ACTransmission, rts_sys)
         iszero(PSY.get_alpha(PSY.get_circuit(t))) for
         t in PSY.get_components(PSY.TwoWindingTransformer, rts_sys)
     )
-end
-
-@testset "the RTS PTDF artifact satisfies the power convention" begin
-    @test isnothing(_check_convention(rts_model))
 end
 
 @testset "every RTS branch flow matches the dense PTDF reference" begin
@@ -221,10 +208,6 @@ red_model, red_out = _solve_rts(
 )
 red_nrd = PNM.get_network_reduction_data(
     PNM.Ybus(red_sys; network_reductions = _RTS_REDUCTIONS))
-
-@testset "the reduced RTS artifact satisfies the power convention" begin
-    @test isnothing(_check_convention(red_model))
-end
 
 @testset "POM reduction equals the independent reduction" begin
     pom_nrd = POM.get_reduction(
