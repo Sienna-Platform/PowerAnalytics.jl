@@ -516,6 +516,13 @@ const SUBNETWORKS_AXIS = "subnetworks"
 "Aggregate axis of the parallel groups and series-chain constraint rows of branch entries."
 const BRANCH_AGGREGATES_AXIS = "branch_aggregates"
 
+# The non-time axes of `d`, in the order of the dataset axes.
+function _row_axes(model::IS.OutputsModel, d::IS.OutputDataset)
+    return IS.OutputAxis[
+        axis for axis in IS.get_dataset_axes(model, d) if !_is_time_axis(axis)
+    ]
+end
+
 # The parts of the axis signature of `d` for its non-time axes, in the order of its axes.
 function _row_signature(model::IS.OutputsModel, d::IS.OutputDataset)
     return String[
@@ -548,24 +555,10 @@ function _matching_aggregate_datasets(
     return candidates, matches
 end
 
-_push_aggregate_axis_name!(::Vector{String}, ::IS.OutputAxis) = nothing
-
-function _push_aggregate_axis_name!(names::Vector{String}, axis::IS.AggregateAxis)
-    push!(names, IS.axis_name(axis))
-    return
-end
-
-# The names of the aggregate axes of `d`, with their subsets.
-function _aggregate_axis_names(model::IS.OutputsModel, d::IS.OutputDataset)
-    names = String[]
-    for axis in IS.get_dataset_axes(model, d)
-        _push_aggregate_axis_name!(names, axis)
-    end
-    return names
-end
-
+# The name, with its subset, of the aggregate axis of `d`. `_has_aggregate_rows` accepted
+# `d`, so that axis is its one non-time axis.
 _aggregate_axis_name(model::IS.OutputsModel, d::IS.OutputDataset) =
-    only(_aggregate_axis_names(model, d))
+    IS.axis_name(only(_row_axes(model, d)))
 
 """
 Return the rows that the datasets of `o` with the entry type and qualifiers of `key` hold on

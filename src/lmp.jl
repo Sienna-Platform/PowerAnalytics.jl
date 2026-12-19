@@ -164,13 +164,6 @@ function _balance_rows(o::LoadedOutputs)
     _read_aggregate_rows(o, DualName(entry), SUBNETWORKS_AXIS, nothing, nothing)
 end
 
-# The non-time axes of `d`, in the order of the dataset axes.
-function _row_axes(model::IS.OutputsModel, d::IS.OutputDataset)
-    return IS.OutputAxis[
-        axis for axis in IS.get_dataset_axes(model, d) if !_is_time_axis(axis)
-    ]
-end
-
 _axis_data(o::LoadedOutputs, axis::IS.OutputAxis) =
     IS.read_axis_data(get_reader(o), get_model_name(o), IS.axis_name(axis))
 
