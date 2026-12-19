@@ -873,21 +873,23 @@ function _energy_frame(o::LoadedOutputs, factors::PMC.BranchFactors)
     return _bus_frame(balance.frame[!, DATETIME_COL], values, buses)
 end
 
-function _congestion_frame(o::LoadedOutputs, factors::PMC.BranchFactors)
+function _price_frame(o::LoadedOutputs, factors::PMC.BranchFactors, matrix::Function)
     p = _PriceInputs(o, factors)
     times = last(_balance_rows(o)).frame[!, DATETIME_COL]
-    return _bus_frame(times, _congestion_matrix(p, times), _factor_buses(o, p.factors))
+    return _bus_frame(times, matrix(p, times), _factor_buses(o, p.factors))
 end
 
-function _contingency_frame(o::LoadedOutputs, factors::PMC.BranchFactors)
-    p = _PriceInputs(o, factors)
-    times = last(_balance_rows(o)).frame[!, DATETIME_COL]
-    return _bus_frame(times, _contingency_matrix(p, times), _factor_buses(o, p.factors))
-end
+# The cache key and the builder of each part of the total.
+const _LMP_PARTS = (
+    energy = (_LMP_ENERGY_KEY, _energy_frame),
+    congestion = (_LMP_CONGESTION_KEY, (o, f) -> _price_frame(o, f, _congestion_matrix)),
+    contingency = (_LMP_CONTINGENCY_KEY, (o, f) -> _price_frame(o, f, _contingency_matrix)),
+)
 
-# The part under `key`, built from the factor data that `factors()` returns when the part is
-# not cached.
-function _lmp_part(o::LoadedOutputs, key::String, build, factors::Function)
+# Part `component` of the prices, built from the factor data that `factors()` returns
+# when the part is not cached.
+function _lmp_part(o::LoadedOutputs, component::Symbol, factors::Function)
+    key, build = _LMP_PARTS[component]
     return get!(() -> build(o, factors()), _get_wide_frames(o), key)
 end
 
@@ -958,21 +960,15 @@ function read_lmp(
     end
     loaded = Dict{Symbol, PMC.BranchFactors}()
     factors = () -> get!(() -> load_network_factors(o), loaded, :factors)
-    full = if component == :energy
-        _lmp_part(o, _LMP_ENERGY_KEY, _energy_frame, factors)
-    elseif component == :congestion
-        _lmp_part(o, _LMP_CONGESTION_KEY, _congestion_frame, factors)
-    elseif component == :contingency
-        _lmp_part(o, _LMP_CONTINGENCY_KEY, _contingency_frame, factors)
-    else
-        energy = _lmp_part(o, _LMP_ENERGY_KEY, _energy_frame, factors)
-        congestion = _lmp_part(o, _LMP_CONGESTION_KEY, _congestion_frame, factors)
-        contingency = _lmp_part(o, _LMP_CONTINGENCY_KEY, _contingency_frame, factors)
-        total = copy(energy)
-        for label in names(total)[2:end]
-            total[!, label] .+= congestion[!, label] .+ contingency[!, label]
+    if component == :total
+        full = copy(_lmp_part(o, :energy, factors))
+        congestion = _lmp_part(o, :congestion, factors)
+        contingency = _lmp_part(o, :contingency, factors)
+        for label in names(full)[2:end]
+            full[!, label] .+= congestion[!, label] .+ contingency[!, label]
         end
-        total
+    else
+        full = _lmp_part(o, component, factors)
     end
     rows = _window(full[!, DATETIME_COL], start_time, len)
     return full[rows, :]
