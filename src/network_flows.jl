@@ -239,15 +239,56 @@ function _check_bus_axis(
     return
 end
 
-function _compute_branch_flow_frame(o::LoadedOutputs)
-    if !isempty(_entry_datasets(get_model(o), "PhaseShifterAngle"))
-        throw(
-            ArgumentError(
-                "model $(get_model_name(o)) holds a PhaseShifterAngle dataset: variable " *
-                "phase shifters are not supported for branch flows",
-            ),
-        )
+# The DC shift injection `b·α` of each arc at each time, in system per unit. An arc whose
+# angle `α` is a `PhaseShifterAngle` variable takes `b·α` at every time; every other arc keeps
+# the shift the factor data stores.
+function _shift_injections(
+    o::LoadedOutputs,
+    factors::PMC.BranchFactors,
+    times::Vector{DateTime},
+)
+    datasets = _entry_datasets(get_model(o), "PhaseShifterAngle")
+    isempty(datasets) && return nothing
+    shifts = repeat(factors.shift_injection, 1, length(times))
+    sys = IS.get_source_data(o)
+    for d in datasets
+        angles = _wide_frame(o, d, nothing, nothing)
+        if angles[!, DATETIME_COL] != times
+            throw(
+                ArgumentError(
+                    "model $(get_model_name(o)): the times of dataset $(IS.get_name(d)) " *
+                    "differ from the times of the bus injections",
+                ),
+            )
+        end
+        component_type = _phase_shifter_type(IS.get_name(d))
+        for label in names(angles)
+            label == DATETIME_COL && continue
+            branch = PSY.get_component(component_type, sys, label)
+            if isnothing(branch)
+                throw(
+                    ArgumentError(
+                        "model $(get_model_name(o)): dataset $(IS.get_name(d)) has the " *
+                        "column \"$label\", which names no $(nameof(component_type)) of " *
+                        "the system",
+                    ),
+                )
+            end
+            arc = PMC.get_branch_arc(factors, IS.get_id(branch))
+            b = PMC.get_arc_susceptance(factors, arc)
+            shifts[arc, :] .= b .* Vector{Float64}(angles[!, label])
+        end
     end
+    return shifts
+end
+
+# The type of the branches of a `PhaseShifterAngle__<type>` dataset.
+function _phase_shifter_type(dataset::String)
+    parts = split(dataset, "__")
+    return getfield(PSY, Symbol(parts[2]))
+end
+
+function _compute_branch_flow_frame(o::LoadedOutputs)
     factors = load_network_factors(o)
     sys = IS.get_source_data(o)
     balance = _select_dataset(o, ExpressionName("ActivePowerBalance"), ["ACBus"])
@@ -258,7 +299,9 @@ function _compute_branch_flow_frame(o::LoadedOutputs)
     _check_bus_axis(factors, bus_numbers, get_model_name(o), dataset)
     base = get_base_power(o)
     injections = permutedims(Matrix{Float64}(q[!, bus_labels])) ./ base
-    flows = PMC.branch_flows(factors, bus_numbers, injections) .* base
+    shifts = _shift_injections(o, factors, Vector{DateTime}(q[!, DATETIME_COL]))
+    flows =
+        PMC.branch_flows(factors, bus_numbers, injections; shift_injections = shifts) .* base
     labels = _factor_labels(o, factors)
     df = DataFrame(permutedims(flows), labels; copycols = false)
     DataFrames.insertcols!(df, 1, DATETIME_COL => q[!, DATETIME_COL])
@@ -267,7 +310,8 @@ end
 
 """
 Return `DATETIME_COL` plus one MW column per branch leaf of the factors of `o`, computed from
-the `ActivePowerBalance` dataset on the `ACBus` component axis. A column is named
+the `ActivePowerBalance` dataset on the `ACBus` component axis. A branch with a
+`PhaseShifterAngle` dataset takes its shift from the angle at each time. A column is named
 `_branch_label(comp)`, with a `__winding_k` suffix for a winding of a three-winding
 transformer. Cached per `o`.
 """

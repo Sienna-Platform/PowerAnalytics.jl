@@ -28,17 +28,6 @@ end
     @test occursin("model", msg)
 end
 
-@testset "branch flows refuse variable phase shifters" begin
-    out = load_outputs(
-        write_synthetic_outputs(mktempdir(), test_nf_sys; with_phase_shifter_angle = true),
-    )
-    @test_throws ArgumentError PA._compute_branch_flow_frame(out)
-    @test occursin(
-        "PhaseShifterAngle",
-        _error_message(() -> PA._compute_branch_flow_frame(out)),
-    )
-end
-
 @testset "attachment format and version checks" begin
     good = IS.OutputAttachment(;
         name = "network_factors", format = "power_network_factors", format_version = 1)
