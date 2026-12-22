@@ -184,3 +184,53 @@ end
         @test isapprox(df[!, name], solved; atol = 1e-6)
     end
 end
+
+@testset "a POM artifact's optimizer_stats has the fixture's columns" begin
+    sys = PSB.build_system(PSB.PSITestSystems, "c_sys5")
+    model = POM.DecisionModel(
+        _pom_outputs_template(),
+        sys;
+        optimizer = HiGHS.Optimizer,
+        horizon = Dates.Hour(24),
+    )
+    @test POM.build!(model; output_dir = mktempdir()) == IOM.ModelBuildStatus.BUILT
+    @test POM.solve!(model) == IOM.RunStatus.SUCCESSFULLY_FINALIZED
+    out = load_outputs(IOM.get_output_dir(model))
+    table = only(
+        filter(
+            t -> IS.get_name(t) == "optimizer_stats", IS.get_tables(PA.get_model(out))),
+    )
+    @test [(IS.get_name(c), IS.get_dtype(c)) for c in IS.get_columns(table)] ==
+          FIXTURE_STATS_COLUMNS
+    @test isapprox(
+        compute(calc_sum_objective_value, out)[1, OUTPUTS_COL],
+        JuMP.objective_value(IOM.get_jump_model(model));
+        rtol = 1e-9,
+    )
+    @test PSY.get_system_uuid(IS.get_source_data(out)) == PSY.get_system_uuid(sys)
+end
+
+@testset "the startup and shutdown cost metrics equal the solved cost expressions" begin
+    sys = PSB.build_system(PSB.PSITestSystems, "c_sys5_uc")
+    template =
+        POM.PowerOperationsProblemTemplate(POM.NetworkModel(POM.CopperPlateNetworkModel))
+    POM.set_device_model!(template, PSY.ThermalStandard, POM.ThermalBasicUnitCommitment)
+    POM.set_device_model!(template, PSY.PowerLoad, POM.StaticPowerLoad)
+    model = POM.DecisionModel(
+        template, sys; optimizer = HiGHS.Optimizer, horizon = Dates.Hour(24))
+    @test POM.build!(model; output_dir = mktempdir()) == IOM.ModelBuildStatus.BUILT
+    @test POM.solve!(model) == IOM.RunStatus.SUCCESSFULLY_FINALIZED
+    out = load_outputs(IOM.get_output_dir(model))
+    container = IOM.get_optimization_container(model)
+    for (metric, E) in (
+        (calc_startup_cost, IOM.StartUpCostExpression),
+        (calc_shutdown_cost, IOM.ShutDownCostExpression),
+    )
+        expr = IOM.get_expression(container, E, PSY.ThermalStandard)
+        @test any(>(1e-3), JuMP.value.(expr))
+        for gen in PSY.get_components(PSY.ThermalStandard, sys)
+            solved = collect(JuMP.value.(expr[PSY.get_name(gen), :]))
+            @test isapprox(get_data_vec(compute(metric, out, gen)), solved; atol = 1e-6)
+        end
+    end
+end
