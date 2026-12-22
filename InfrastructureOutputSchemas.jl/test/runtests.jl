@@ -458,6 +458,11 @@ const REJECTED = [
             dataset["layout"]["status_axis"] = "time"
         end,
     ),
+    (
+        "execution_order with a repeated model",
+        "simulation",
+        doc -> push!(doc["simulation"]["execution_order"], "UC"),
+    ),
 ]
 
 @testset "valid fixtures decode" begin
@@ -510,6 +515,11 @@ end
         doc = decode(DOCUMENT, load_fixture(kind))
         @test [d.layout.status_axis for d in doc.models[1].datasets] == ["time", "time"]
     end
+end
+
+@testset "execution_order of the simulation fixture lists each model once" begin
+    doc = decode(DOCUMENT, load_fixture("simulation"))
+    @test doc.simulation.execution_order == ["UC", "ED", "EM"]
 end
 
 @testset "a dataset with no execution or time axis has a null status_axis" begin

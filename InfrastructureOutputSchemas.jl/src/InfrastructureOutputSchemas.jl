@@ -909,7 +909,7 @@ function _form_fields(_openapi_value::OutputsDocumentSystems)
     return _openapi_output
 end
 
-@doc "    SimulationParams\n\nParameters of the whole simulation run. They do not belong to one model.\n\n- `initial_time`: Start of the simulation. Naive local datetime with no zone or offset.\n- `step_resolution`: Duration of one simulation step.\n- `num_steps`: Number of simulation steps.\n- `execution_order`: Names of the models in the order that the simulation runs them."
+@doc "    SimulationParams\n\nParameters of the whole simulation run. They do not belong to one model.\n\n- `initial_time`: Start of the simulation. Naive local datetime with no zone or offset.\n- `step_resolution`: Duration of one simulation step.\n- `num_steps`: Number of simulation steps.\n- `execution_order`: Names of the distinct models in the order that each first runs within a simulation step. Each model of the document appears exactly once."
 Base.@kwdef struct SimulationParams
     initial_time::String
     step_resolution::String
