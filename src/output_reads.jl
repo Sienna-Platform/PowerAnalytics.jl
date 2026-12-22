@@ -27,3 +27,220 @@ function execution_timestamps(o::LoadedOutputs)::Vector{DateTime}
         ),
     )
 end
+
+# LONG FRAMES
+# The long frame of the wide frame `wide` whose columns are the rows of one axis. An axis can
+# have no rows; `stack` would then drop the column names, so that case builds its own columns.
+function _long_frame(wide::DataFrame, rows::AbstractVector{<:AbstractString})
+    if isempty(rows)
+        return DataFrame(
+            DATETIME_COL => DateTime[], "name" => String[], "value" => Float64[],
+        )
+    end
+    return DataFrames.stack(
+        wide,
+        DataFrames.Not(DATETIME_COL);
+        variable_name = :name,
+        value_name = :value,
+    )
+end
+
+# The long frame of the wide frame `wide` whose columns are the product of the rows of two
+# axes, where `first_rows` varies fastest. `name` holds the rows of the earlier dataset axis,
+# which is `second_rows`, so `name` and `name2` joined with `__` give the wide column name.
+function _long_frame(
+    wide::DataFrame,
+    first_rows::AbstractVector{<:AbstractString},
+    second_rows::AbstractVector{<:AbstractString},
+)
+    n, a, b = DataFrames.nrow(wide), length(first_rows), length(second_rows)
+    return DataFrame(
+        DATETIME_COL => repeat(wide[!, DATETIME_COL]; outer = a * b),
+        "name" => repeat(second_rows; inner = n * a),
+        "name2" => repeat(repeat(first_rows; inner = n); outer = b),
+        "value" => _stacked_values(wide),
+    )
+end
+
+# The value columns of `wide` as one vector, which is empty when `wide` has none.
+function _stacked_values(wide::DataFrame)
+    if DataFrames.ncol(wide) == 1
+        return Float64[]
+    end
+    return reduce(vcat, eachcol(wide)[2:end])
+end
+
+# `rows` are the row names of the non-time axes, from `_column_rows`.
+_format_frame(::Val{IS.TableFormat.WIDE}, wide::DataFrame, ::Tuple) = wide
+_format_frame(::Val{IS.TableFormat.LONG}, wide::DataFrame, rows::Tuple) =
+    _long_frame(wide, rows...)
+
+# REALIZED READS
+"""
+Read the realized values of `key` from `o` in natural units, one value per time and row.
+Executions join as the model declares, as in [`read_key_wide`](@ref PowerAnalytics.read_key_wide).
+
+`table_format` is `IS.TableFormat.LONG` or `IS.TableFormat.WIDE`. A long frame has the
+columns `$DATETIME_COL`, `name` and `value`, and also `name2` when the dataset has two
+non-time axes. A wide frame has `$DATETIME_COL` and one column per row, the same frame as
+[`read_realized_key_wide`](@ref). `start_time` and `len` keep the rows at or after
+`start_time`, at most `len` time steps. A skipped execution reads as `missing`.
+Throw `ArgumentError` when the executions do not join into one series; then use
+[`read_executions`](@ref).
+"""
+function read_realized(
+    o::LoadedOutputs,
+    key::AbstractNamedKey;
+    start_time::Union{Nothing, DateTime} = nothing,
+    len::Union{Nothing, Int} = nothing,
+    table_format::IS.TableFormat.Value = IS.TableFormat.LONG,
+)::DataFrame
+    wide = read_realized_key_wide(o, key; start_time = start_time, len = len)
+    rows = _column_rows(o, _find_dataset(o, key))
+    return _format_frame(Val(table_format), wide, rows)
+end
+
+"""
+Read the realized values of each key of `keys` from `o`, by dataset name. The key words are
+those of the read of one key.
+"""
+function read_realized(
+    o::LoadedOutputs,
+    keys::AbstractVector{<:AbstractNamedKey};
+    kwargs...,
+)::Dict{String, DataFrame}
+    return Dict{String, DataFrame}(
+        get_name(key) => read_realized(o, key; kwargs...) for key in keys
+    )
+end
+
+# READS PER EXECUTION
+_execution_position(::LoadedOutputs, ::Vector{DateTime}, ::Nothing) = 1
+
+function _execution_position(
+    o::LoadedOutputs,
+    starts::Vector{DateTime},
+    start_time::DateTime,
+)
+    position = searchsortedfirst(starts, start_time)
+    if position > length(starts) || starts[position] != start_time
+        throw(
+            ArgumentError(
+                "model $(get_model_name(o)): start_time $start_time is not an execution " *
+                "start. The executions start from $(first(starts)) to $(last(starts))",
+            ),
+        )
+    end
+    return position
+end
+
+_execution_count(::LoadedOutputs, remaining::Int, ::Nothing) = remaining
+
+function _execution_count(o::LoadedOutputs, remaining::Int, len::Int)
+    if !(len in 1:remaining)
+        throw(
+            ArgumentError(
+                "model $(get_model_name(o)): len = $len is not in 1:$remaining, the " *
+                "number of executions from the first one read",
+            ),
+        )
+    end
+    return len
+end
+
+# The positions of the `len` executions from `start_time`.
+function _select_executions(o::LoadedOutputs, starts::Vector{DateTime}, start_time, len)
+    position = _execution_position(o, starts, start_time)
+    count = _execution_count(o, length(starts) - position + 1, len)
+    return position:(position + count - 1)
+end
+
+# Returns (starts of the selected executions, offset of each step from its execution start,
+# array over (step, column, execution)). A method per set of time axes, as `_read_time_layout`.
+function _read_execution_layout(
+    time_axes::Tuple{IS.HorizonAxis, IS.ExecutionAxis},
+    time_pos, other_pos, o, d, start_time, len,
+)
+    horizon, exec = time_axes
+    starts = IS.axis_timestamps(exec)
+    executions = _select_executions(o, starts, start_time, len)
+    arr = _merge_middle(
+        _read_executions(o, d, executions), [time_pos[1]; other_pos; time_pos[2]],
+    )
+    offsets = [(h - 1) * IS.get_resolution(horizon) for h in axes(arr, 1)]
+    return starts[executions], offsets, arr
+end
+
+function _read_execution_layout(
+    time_axes::Tuple{IS.ExecutionAxis},
+    time_pos, other_pos, o, d, start_time, len,
+)
+    starts = IS.axis_timestamps(only(time_axes))
+    executions = _select_executions(o, starts, start_time, len)
+    arr = _merge_leading(_read_executions(o, d, executions), [other_pos; time_pos])
+    return starts[executions], [Dates.Millisecond(0)], reshape(arr, 1, size(arr)...)
+end
+
+function _read_execution_layout(
+    ::Tuple{IS.TimeAxis},
+    time_pos, other_pos, o, d, start_time, len,
+)
+    throw(
+        ArgumentError(
+            "model $(get_model_name(o)): dataset $(IS.get_name(d)) has a time axis and no " *
+            "executions. Read it with read_realized.",
+        ),
+    )
+end
+
+function _read_execution_layout(time_axes, time_pos, other_pos, o, d, start_time, len)
+    return _throw_time_axes(o, d, time_axes)
+end
+
+# Function barrier: `arr` and `format` are concrete here.
+function _execution_frames(
+    o::LoadedOutputs,
+    d::IS.OutputDataset,
+    starts::Vector{DateTime},
+    offsets::Vector{<:Dates.Period},
+    arr::AbstractArray{<:Any, 3},
+    format::Val,
+)
+    rows = _column_rows(o, d)
+    labels = _column_names(rows...)
+    frames = SortedDict{DateTime, DataFrame}()
+    for (e, start) in enumerate(starts)
+        columns = [arr[:, c, e] for c in axes(arr, 2)]
+        wide = _build_frame(o, d, start .+ offsets, columns, labels)
+        frames[start] = _format_frame(format, wide, rows)
+    end
+    return frames
+end
+
+"""
+Read the values of `key` from `o` in natural units for each execution, over its full horizon,
+by execution start. Executions that overlap, or that do not join into one series, are read
+as they were written.
+
+`start_time` is the start of the first execution to read and `len` is the number of
+executions; by default the read covers all of them. `table_format` and the columns of each
+frame are those of [`read_realized`](@ref). A skipped execution reads as `missing`. The
+frames are not cached. Throw `ArgumentError` when `start_time` is not an execution start,
+when fewer than `len` executions remain, or when the model is an emulation model, which
+[`read_realized`](@ref) reads.
+"""
+function read_executions(
+    o::LoadedOutputs,
+    key::AbstractNamedKey;
+    start_time::Union{Nothing, DateTime} = nothing,
+    len::Union{Nothing, Int} = nothing,
+    table_format::IS.TableFormat.Value = IS.TableFormat.LONG,
+)::SortedDict{DateTime, DataFrame}
+    d = _find_dataset(o, key)
+    dataset_axes = reverse(IS.get_dataset_axes(get_model(o), d))
+    time_pos, other_pos = _axis_positions(o, d, dataset_axes)
+    starts, offsets, arr = _read_execution_layout(
+        Tuple(dataset_axes[time_pos]), time_pos, other_pos, o, d, start_time, len,
+    )
+    return _execution_frames(o, d, starts, offsets, arr, Val(table_format))
+end

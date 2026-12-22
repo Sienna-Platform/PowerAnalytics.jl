@@ -716,6 +716,11 @@ function _column_names(first_rows, second_rows)
     return vec([string(b, "__", a) for a in first_rows, b in second_rows])
 end
 
+# The row names of each non-time axis of `d`, in the order of the array that IS returns.
+function _column_rows(o::LoadedOutputs, d::IS.OutputDataset)::Tuple
+    return Tuple(_labels(o, axis) for axis in reverse(_row_axes(get_model(o), d)))
+end
+
 # Rows kept from each execution: one interval when the model's executions join into one
 # series, else all steps of its single execution.
 function _steps_per_execution(exec::IS.ExecutionAxis, horizon::IS.HorizonAxis, o, what)
@@ -851,10 +856,8 @@ function _merge_leading(arr::AbstractArray, perm::Vector{Int})
     return reshape(permuted, :, size(permuted, ndims(permuted)))
 end
 
-# Returns (timestamps, one vector per column, column names). `axes` are in the order of the
-# array that IS returns. A `_read_time_layout` method per set of time axes reorders the
-# dimensions to the time dimensions around the non-time ones.
-function _read_layout(o, d, axes, start_time, len)
+# The positions in `axes` of the time axes and of the one or two other axes of `d`.
+function _axis_positions(o::LoadedOutputs, d::IS.OutputDataset, axes)
     time_pos = findall(_is_time_axis, axes)
     other_pos = findall(!_is_time_axis, axes)
     if !(length(other_pos) in 1:2)
@@ -866,18 +869,18 @@ function _read_layout(o, d, axes, start_time, len)
             ),
         )
     end
-    column_names = _column_names((_labels(o, axes[i]) for i in other_pos)...)
+    return time_pos, other_pos
+end
+
+# Returns (timestamps, one vector per column, column names). `axes` are in the order of the
+# array that IS returns. A `_read_time_layout` method per set of time axes reorders the
+# dimensions to the time dimensions around the non-time ones.
+function _read_layout(o, d, axes, start_time, len)
+    time_pos, other_pos = _axis_positions(o, d, axes)
+    column_names = _column_names(_column_rows(o, d)...)
     ts, columns = _read_time_layout(
         Tuple(axes[time_pos]), time_pos, other_pos, o, d, start_time, len,
     )
-    if length(columns) != length(column_names)
-        throw(
-            ArgumentError(
-                "model $(get_model_name(o)): dataset $(IS.get_name(d)) has " *
-                "$(length(columns)) columns and $(length(column_names)) column names",
-            ),
-        )
-    end
     return ts, columns, column_names
 end
 
@@ -919,6 +922,10 @@ function _read_time_layout(
 end
 
 function _read_time_layout(time_axes, time_pos, other_pos, o, d, start_time, len)
+    return _throw_time_axes(o, d, time_axes)
+end
+
+function _throw_time_axes(o::LoadedOutputs, d::IS.OutputDataset, time_axes)
     throw(
         ArgumentError(
             "model $(get_model_name(o)): the wide read cannot show dataset " *
@@ -934,6 +941,14 @@ _base_power(::IS.SystemBaseUnit, o::LoadedOutputs) = get_base_power(o)
 
 # Function barrier: `columns` is concrete here even when `_read_layout` is not inferred.
 function _build_frame(o::LoadedOutputs, d::IS.OutputDataset, ts, columns::Vector, labels)
+    if length(columns) != length(labels)
+        throw(
+            ArgumentError(
+                "model $(get_model_name(o)): dataset $(IS.get_name(d)) has " *
+                "$(length(columns)) columns and $(length(labels)) column names",
+            ),
+        )
+    end
     natural = _to_natural(
         columns, d, _base_power(IS.get_unit_system(d), o), get_model_name(o),
     )

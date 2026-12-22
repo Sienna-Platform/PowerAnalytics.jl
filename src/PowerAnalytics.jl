@@ -18,6 +18,7 @@ export load_network_factors, network_flow_coverage, read_lmp
 export VariableName, AuxVariableName, ParameterName, ExpressionName, DualName
 export realized_timestamps, read_realized_key_wide
 export list_dataset_names, execution_timestamps
+export read_executions, read_realized
 export parse_generator_mapping_file, parse_injector_categories, parse_generator_categories
 export mean, weighted_mean, unweighted_sum
 
