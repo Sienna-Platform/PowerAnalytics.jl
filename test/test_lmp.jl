@@ -172,7 +172,7 @@ end
 
 @testset "a model without limit duals raises" begin
     p = PA._PriceInputs(lmp_small_out, lmp_factors, Dict{Int, PSY.Component}())
-    run = () -> PA._congestion_matrix(p, DateTime[])
+    run = () -> PA._congestion_matrix!(falses(0), p, DateTime[])
     @test_throws ArgumentError run()
     @test occursin("FlowRateConstraint", _error_message(run))
 end

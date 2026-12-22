@@ -69,6 +69,8 @@ end
 _similar_float(values::AbstractArray) =
     similar(values, promote_type(eltype(values), Float64))
 
+_float_values(values::AbstractArray) = _similar_float(values) .= values
+
 function _scale(values::AbstractArray{<:Union{Missing, Number}}, factor::Float64)
     return _similar_float(values) .= values .* factor
 end

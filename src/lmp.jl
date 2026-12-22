@@ -177,8 +177,8 @@ _frame_column(k::Int) = k + 1
 _frame_column(i::Int, j::Int, n::Int) = 1 + j + (i - 1) * n
 
 # A dataset that is dense over two axes holds its fill value, NaN, at every step of a pair
-# that has no row.
-_is_fill(frame::DataFrame, column::Int) = all(isnan, frame[!, column])
+# that has no row, except the `missing` steps of a skipped execution.
+_is_fill(frame::DataFrame, column::Int) = all(isnan, skipmissing(frame[!, column]))
 
 # The ids of the rows of the component axis `axis`: one row of the matrix per column of the
 # axis, one column per row.
@@ -629,9 +629,10 @@ function _add_interface_member!(
     )
 end
 
-# The duals of the row in `column`. Every row of a dataset holds a dual at every step.
+# The duals of the row in `column`, with zero at the `missing` steps, whose prices the callers
+# set to `missing`. Every row of a dataset holds a dual at every other step.
 function _row_duals(source::_DualSource, frame::DataFrame, column::Int)
-    mu = frame[!, column]
+    mu = coalesce.(frame[!, column], 0.0)
     if any(isnan, mu)
         throw(
             ArgumentError(
@@ -679,13 +680,21 @@ function _add_rows!(
 end
 
 # Throw for a nonzero dual in `datasets`, whose rows the prices leave out; `reason` says why.
-# A row whose duals are all zero adds nothing to any price.
-function _check_zero_duals(o::LoadedOutputs, datasets, reason::String)
+# A row whose duals are all zero adds nothing to any price. Mark in `absent` the steps whose
+# duals are `missing`, which cannot be checked.
+function _check_zero_duals!(
+    absent::BitVector,
+    o::LoadedOutputs,
+    datasets,
+    times,
+    reason::String,
+)
     for d in datasets
         source = _DualSource(o, d)
-        frame = _wide_frame(o, d, nothing, nothing)
+        frame = _dual_frame(o, d, source, times)
+        absent .|= _absent_rows(frame)
         for column in 2:DataFrames.ncol(frame)
-            if any(x -> !isnan(x) && !iszero(x), frame[!, column])
+            if any(x -> !isnan(x) && !iszero(x), skipmissing(frame[!, column]))
                 throw(
                     ArgumentError(
                         "$(_where(source)), row $(names(frame)[column]): the model has a " *
@@ -698,19 +707,23 @@ function _check_zero_duals(o::LoadedOutputs, datasets, reason::String)
     return
 end
 
-function _check_no_unsupported_duals(o::LoadedOutputs)
-    _check_zero_duals(
+function _check_no_unsupported_duals!(absent::BitVector, o::LoadedOutputs, times)
+    _check_zero_duals!(
+        absent,
         o,
         _dual_datasets(get_model(o), _UNSUPPORTED_ENTRIES),
+        times,
         "Prices with operational limit rows are not supported.",
     )
     return
 end
 
-function _check_no_generator_contingency_duals(o::LoadedOutputs)
-    _check_zero_duals(
+function _check_no_generator_contingency_duals!(absent::BitVector, o::LoadedOutputs, times)
+    _check_zero_duals!(
+        absent,
         o,
         _post_contingency_datasets(o, _GENERATOR_CONTINGENCY),
+        times,
         "Generator-contingency rows are not priced.",
     )
     return
@@ -753,8 +766,9 @@ function _check_post_contingency_duals_present(o::LoadedOutputs, factors::PMC.Br
 end
 
 # Congestion (USD/MWh) by bus-axis position and time step: the sum over limit rows of the
-# shift factor row times the lower and upper bound duals.
-function _congestion_matrix(p::_PriceInputs, times)
+# shift factor row times the lower and upper bound duals. Mark in `absent` the steps where a
+# dual is `missing`; their values are not prices.
+function _congestion_matrix!(absent::BitVector, p::_PriceInputs, times)
     o = p.outputs
     model = get_model(o)
     datasets = _dual_datasets(model, _LIMIT_ENTRIES)
@@ -766,13 +780,14 @@ function _congestion_matrix(p::_PriceInputs, times)
             ),
         )
     end
-    _check_no_unsupported_duals(o)
+    _check_no_unsupported_duals!(absent, o, times)
     _check_post_contingency_duals_present(o, p.factors)
     congestion = zeros(length(PMC.get_bus_axis(p.factors)), length(times))
     contingencies = Dict{Int, PMC.RegisteredContingency}()
     for d in datasets
         source = _DualSource(o, d)
         frame = _dual_frame(o, d, source, times)
+        absent .|= _absent_rows(frame)
         rows = _LimitRow[]
         _push_limit_rows!(rows, p, source, frame, _row_axes(model, d)...)
         _add_rows!(congestion, p, source, frame, rows, contingencies)
@@ -781,18 +796,20 @@ function _congestion_matrix(p::_PriceInputs, times)
 end
 
 # Contingency congestion (USD/MWh) by bus-axis position and time step: the sum over the
-# branch-contingency rows of their shift factor row times the lower and upper bound duals.
-function _contingency_matrix(p::_PriceInputs, times)
+# branch-contingency rows of their shift factor row times the lower and upper bound duals. Mark
+# in `absent` the steps where a dual is `missing`; their values are not prices.
+function _contingency_matrix!(absent::BitVector, p::_PriceInputs, times)
     o = p.outputs
     model = get_model(o)
     _check_generator_contingency_duals_present(o)
-    _check_no_generator_contingency_duals(o)
+    _check_no_generator_contingency_duals!(absent, o, times)
     _check_post_contingency_duals_present(o, p.factors)
     contingency = zeros(length(PMC.get_bus_axis(p.factors)), length(times))
     contingencies = Dict{Int, PMC.RegisteredContingency}()
     for d in _post_contingency_datasets(o, _BRANCH_CONTINGENCY)
         source = _DualSource(o, d)
         frame = _dual_frame(o, d, source, times)
+        absent .|= _absent_rows(frame)
         rows = _ContingencyRow[]
         _push_contingency_rows!(rows, p, source, frame, _row_axes(model, d)...)
         _add_rows!(contingency, p, source, frame, rows, contingencies)
@@ -860,8 +877,16 @@ function _energy_matrix(
     return energy
 end
 
-function _bus_frame(times, values::Matrix{Float64}, buses::Vector{PSY.ACBus})
-    df = DataFrame(permutedims(values), PSY.get_name.(buses); copycols = false)
+# The prices `values`, by bus and time step, as a wide frame that is `missing` at the steps
+# marked in `absent`.
+function _bus_frame(
+    times,
+    values::Matrix{Float64},
+    absent::BitVector,
+    buses::Vector{PSY.ACBus},
+)
+    prices = _with_missing(values, findall(absent))
+    df = DataFrame(permutedims(prices), PSY.get_name.(buses); copycols = false)
     DataFrames.insertcols!(df, 1, DATETIME_COL => times)
     return df
 end
@@ -870,20 +895,27 @@ function _energy_frame(o::LoadedOutputs, factors::PMC.BranchFactors)
     entry, balance = _balance_rows(o)
     buses = _factor_buses(o, factors)
     values = _energy_matrix(o, entry, balance, buses)
-    return _bus_frame(balance.frame[!, DATETIME_COL], values, buses)
+    frame = balance.frame
+    return _bus_frame(frame[!, DATETIME_COL], values, _absent_rows(frame), buses)
 end
 
-function _price_frame(o::LoadedOutputs, factors::PMC.BranchFactors, matrix::Function)
+function _price_frame(o::LoadedOutputs, factors::PMC.BranchFactors, matrix!::Function)
     p = _PriceInputs(o, factors)
-    times = last(_balance_rows(o)).frame[!, DATETIME_COL]
-    return _bus_frame(times, matrix(p, times), _factor_buses(o, p.factors))
+    balance = last(_balance_rows(o)).frame
+    times = balance[!, DATETIME_COL]
+    absent = _absent_rows(balance)
+    values = matrix!(absent, p, times)
+    return _bus_frame(times, values, absent, _factor_buses(o, p.factors))
 end
 
 # The cache key and the builder of each part of the total.
 const _LMP_PARTS = (
     energy = (_LMP_ENERGY_KEY, _energy_frame),
-    congestion = (_LMP_CONGESTION_KEY, (o, f) -> _price_frame(o, f, _congestion_matrix)),
-    contingency = (_LMP_CONTINGENCY_KEY, (o, f) -> _price_frame(o, f, _contingency_matrix)),
+    congestion = (_LMP_CONGESTION_KEY, (o, f) -> _price_frame(o, f, _congestion_matrix!)),
+    contingency = (
+        _LMP_CONTINGENCY_KEY,
+        (o, f) -> _price_frame(o, f, _contingency_matrix!),
+    ),
 )
 
 # Part `component` of the prices, built from the factor data that `factors()` returns
@@ -927,6 +959,9 @@ data holds a distributed slack. Duals keep the sign the solver gave them. The li
 a branch that is not an AC branch, such as a DC line, add nothing, since no load is in the
 right-hand side of their rows.
 
+A part is `missing` at every bus at the steps where a dual it reads is `missing`, such as those
+of a skipped execution, and the total is `missing` where a part is.
+
 The model must hold the balance dual and the duals of its branch limits, and must request the
 duals of every branch type whose limits can bind: a limit without a stored dual is not priced,
 and nothing detects its absence. Throw `ArgumentError` for a binding operational limit, a NaN
@@ -965,7 +1000,8 @@ function read_lmp(
         congestion = _lmp_part(o, :congestion, factors)
         contingency = _lmp_part(o, :contingency, factors)
         for label in names(full)[2:end]
-            full[!, label] .+= congestion[!, label] .+ contingency[!, label]
+            price = full[!, label] .+ congestion[!, label] .+ contingency[!, label]
+            full[!, label] = _float_values(price)
         end
     else
         full = _lmp_part(o, component, factors)

@@ -257,8 +257,11 @@ function _compute_branch_flow_frame(o::LoadedOutputs)
     bus_numbers = [_bus_number(sys, l, dataset) for l in bus_labels]
     _check_bus_axis(factors, bus_numbers, get_model_name(o), dataset)
     base = get_base_power(o)
-    injections = permutedims(Matrix{Float64}(q[!, bus_labels])) ./ base
-    flows = PMC.branch_flows(factors, bus_numbers, injections) .* base
+    injections = permutedims(coalesce.(Matrix(q[!, bus_labels]), 0.0)) ./ base
+    flows = _with_missing(
+        PMC.branch_flows(factors, bus_numbers, injections) .* base,
+        findall(_absent_rows(q)),
+    )
     labels = _factor_labels(o, factors)
     df = DataFrame(permutedims(flows), labels; copycols = false)
     DataFrames.insertcols!(df, 1, DATETIME_COL => q[!, DATETIME_COL])
@@ -269,7 +272,8 @@ end
 Return `DATETIME_COL` plus one MW column per branch leaf of the factors of `o`, computed from
 the `ActivePowerBalance` dataset on the `ACBus` component axis. A column is named
 `_branch_label(comp)`, with a `__winding_k` suffix for a winding of a three-winding
-transformer. Cached per `o`.
+transformer. A step without injections, such as one of a skipped execution, is `missing` in
+every column. Cached per `o`.
 """
 function _branch_flow_frame(o::LoadedOutputs)
     return get!(() -> _compute_branch_flow_frame(o), _get_wide_frames(o), _NETWORK_FLOW_KEY)
@@ -465,9 +469,10 @@ _static_rating(comp::PSY.TwoWindingTransformer) =
 function _violation_column(flow::DataFrame, comp::PSY.ACTransmission)
     rating = _static_rating(comp)
     name = PSY.get_name(comp)
+    violation = max.(0.0, abs.(flow[!, name]) .- rating)
     return DataFrame(
         DATETIME_COL => flow[!, DATETIME_COL],
-        name => max.(0.0, abs.(flow[!, name]) .- rating),
+        name => _float_values(violation),
     )
 end
 

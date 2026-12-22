@@ -28,12 +28,13 @@ make_system_indexed_metric(name::String, entry::AbstractNamedKey) =
 
 """
 Compute the mean of `values` weighted by the corresponding entries of `weights`. Arguments
-may be vectors or vectors of vectors. A weight of `0` cancels out a value of `NaN`.
+may be vectors or vectors of vectors. A weight of `0` cancels out a value of `NaN`. A
+`missing` weight makes the mean `missing`.
 """
 function weighted_mean(vals, weights)
     # Handle NaNs by replacing values with weight 0 with 0
     new_values = zero(vals)
-    is_zeros = broadcast.(iszero, weights)
+    is_zeros = broadcast.(w -> coalesce(iszero(w), false), weights)
     new_values = broadcast.(ifelse, is_zeros, new_values, vals)
 
     weighted_values = broadcast.(*, new_values, weights)

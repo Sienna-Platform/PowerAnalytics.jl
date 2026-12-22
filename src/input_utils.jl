@@ -803,18 +803,22 @@ function _read_executions(
         reader, model, dataset; execution = executions, require_written = false,
     )
     absent = findall(!=(IS.PartStatus.WRITTEN), view(statuses, positions))
-    if isempty(absent)
-        return arr
-    end
     return _with_missing(arr, absent)
 end
 
-# A copy of `arr` that is `missing` at the indices `absent` of its last dimension.
+# `arr`, or a copy that is `missing` at the indices `absent` of its last dimension when there
+# are any.
 function _with_missing(arr::AbstractArray{T, N}, absent::Vector{Int}) where {T, N}
+    if isempty(absent)
+        return arr
+    end
     result = Array{Union{Missing, T}, N}(arr)
     selectdim(result, N, absent) .= missing
     return result
 end
+
+# The rows of the wide frame `frame` that hold a `missing` value.
+_absent_rows(frame::DataFrame) = .!DataFrames.completecases(frame)
 
 # One vector per component of the stacked rows `rows`; row `i` is step `(i - 1) % n + 1` of
 # execution `(i - 1) ÷ n + 1`, counted from the first execution read.

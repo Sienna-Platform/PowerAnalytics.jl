@@ -242,6 +242,28 @@ end
     ]
 end
 
+@testset "a missing weight makes the weighted mean missing" begin
+    @test isequal(
+        weighted_mean([[1.0, 2.0], [NaN, 4.0]], [[2.0, missing], [0.0, 1.0]]),
+        [1.0, missing],
+    )
+    @test ismissing(weighted_mean([1.0, missing], [2.0, missing]))
+    @test weighted_mean([1.0, NaN], [2.0, 0.0]) == 1.0
+end
+
+@testset "a time-weighted metric over a skipped execution is missing" begin
+    out = load_outputs(
+        write_synthetic_outputs(mktempdir(), test_ro_sys; skipped_executions = [2]),
+    )
+    thermal = make_selector(PSY.ThermalStandard; groupby = :all)
+    written = compute(calc_integration, out, thermal; len = 2)
+    @test !any(ismissing, get_data_vec(written))
+    @test !ismissing(only(get_data_vec(aggregate_time(written))))
+    full = compute(calc_integration, out, thermal)
+    @test isequal(ismissing.(get_data_vec(full)), [false, false, true, true])
+    @test ismissing(only(get_data_vec(aggregate_time(full))))
+end
+
 @testset "read_key_wide filters by start_time and len" begin
     out = load_outputs(write_synthetic_outputs(mktempdir(), test_ro_sys))
     key = PA.VariableName("ActivePowerVariable__ThermalStandard")
