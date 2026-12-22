@@ -63,21 +63,24 @@ The legacy layer ("Old PowerAnalytics") is **gone** — `get_data.jl`, `fuel_res
 `no_datetime`. The metrics framework is the only layer. Do not reintroduce them.
 
 - `PowerAnalytics.jl` — module entry: exports, imports, aliases, include order, submodule `using`s.
-- `load_outputs.jl` — `load_outputs(dir; model)` opens an outputs artifact with
-  `IS.open_outputs_reader` and loads the System bundled for the model; `load_outputs(dir, sys)`
-  attaches a System you already hold. Both return `LoadedOutputs <: IS.Outputs`.
-- `input_utils.jl` — key construction, the `read_key_wide` read seam, `read_component_output`,
-  `read_system_indexed_output`, `VariableName`/`AuxVariableName`/`ParameterName`, `NoOutputError`.
+- `load_outputs.jl` — `load_outputs(dir; model)` opens an outputs artifact with `IS.open_outputs_reader` and loads the System bundled for the model.
+  It loads the System with `read_time_series_data = false`.
+  `load_outputs(dir, sys)` attaches a System you already hold.
+  Both return `LoadedOutputs <: IS.Outputs`.
+  Both refuse an unfinished artifact unless `ignore_status = true`.
+- `input_utils.jl` — key construction, the `read_key_wide` read seam, `read_component_output`, `read_system_indexed_output`, `NoOutputError`.
+  The keys are `VariableName`, `AuxVariableName`, `ParameterName`, `ExpressionName` and `DualName`, each built from a name or from types.
 - `output_utils.jl` — DataFrame column-metadata helpers, time-series/data accessors.
 - `realized_outputs.jl` — `realized_timestamps`, `read_realized_key_wide`.
+- `output_reads.jl` — `list_dataset_names`, `execution_timestamps`, `read_executions`, `read_realized` (long or wide) and `read_output_table`.
+- `simulation_outputs.jl` — `SimulationOutputs`, `load_simulation_outputs`, `list_model_names` and `get_model_outputs`.
+  It loads each System once per UUID and shares it among its models.
 - `metrics.jl` — `Metric` hierarchy, `compute`, `compute_all`, `aggregate_time`, `compose_metrics`.
 - `builtin_component_selectors.jl` — `Selectors` submodule; fuel/category selectors.
 - `builtin_metrics.jl` — `Metrics` submodule; `calc_*` metric constants.
 
-Include order (from `src/PowerAnalytics.jl`) matters: `load_outputs.jl` → `input_utils.jl` →
-`realized_outputs.jl` → `output_utils.jl` → `metrics.jl` → `builtin_component_selectors.jl` →
-`builtin_metrics.jl`. `realized_outputs.jl` must follow `input_utils.jl` because it calls
-`read_key_wide`.
+Include order (from `src/PowerAnalytics.jl`) matters: `load_outputs.jl` → `output_units.jl` → `input_utils.jl` → `network_flows.jl` → `lmp.jl` → `realized_outputs.jl` → `output_reads.jl` → `simulation_outputs.jl` → `output_utils.jl` → `metrics.jl` → `builtin_component_selectors.jl` → `builtin_metrics.jl`.
+`realized_outputs.jl` must follow `input_utils.jl` because it calls `read_key_wide`.
 
 ## Public API
 
@@ -137,11 +140,11 @@ PowerAnalytics reads outputs produced by packages it does not depend on. `Variab
 `AuxVariableName` and `ParameterName` (`input_utils.jl`) wrap an entry-type **name** as a string;
 the component type is appended at read time to form the encoded key the outputs store uses.
 
-Use a named key — not a typed one — whenever the entry type is defined in POM, **or is
-duplicated between IOM and POM**. Six type names are currently duplicated across IOM and POM
-(`ActivePowerTimeSeriesParameter`, `ActivePowerIn/OutTimeSeriesParameter`,
-`ReactivePowerTimeSeriesParameter`, `RequirementTimeSeriesParameter`, `HVDCPowerBalance`). They
-are distinct types, so keys built from IOM's version never match values stored under POM's.
+Every key kind also builds its name from types, as in `VariableName(entry, component)`.
+The name comes from the type names, with unit-system parameters dropped.
+It matches IOM's encoding without a dependency on IOM or POM.
+Six type names exist in both IOM and POM: `ActivePowerTimeSeriesParameter`, `ActivePowerInTimeSeriesParameter`, `ActivePowerOutTimeSeriesParameter`, `ReactivePowerTimeSeriesParameter`, `RequirementTimeSeriesParameter` and `HVDCPowerBalance`.
+Either package's type builds the same name, so both read the same dataset.
 
 ### Generator categorization
 
@@ -171,10 +174,9 @@ julia --project=docs docs/make.jl
 julia --project=scripts/formatter -e 'include("scripts/formatter/formatter_code.jl")'
 ```
 
-Suite currently **37 passing**.
+Suite currently **2524 passing**.
 
-Active tests: `test_builtin_component_selectors.jl`, `test_load_outputs.jl`,
-`test_realized_outputs.jl`, `test_compute_selectors.jl`, `test_calc_load_forecast.jl`.
+Active tests: `test_builtin_component_selectors.jl`, `test_calc_load_forecast.jl`, `test_compute_selectors.jl`, `test_compute_windows.jl`, `test_lmp.jl`, `test_lmp_contingency.jl`, `test_lmp_merge_gate.jl`, `test_load_outputs.jl`, `test_network_flows.jl`, `test_network_flows_merge_gate.jl`, `test_network_flows_rts.jl`, `test_output_reads.jl`, `test_output_schemas.jl`, `test_output_tables.jl`, `test_pom_outputs.jl`, `test_read_outputs.jl`, `test_realized_outputs.jl`, `test_simulation_outputs.jl`, `test_skipped_network_outputs.jl`.
 
 Parked in `DISABLED_TEST_FILES` (`test/setuptests.jl`) — they depend on the PSI `Simulation`
 fixture in `test/test_data/outputs_data.jl`, which psy6 has no equivalent for:
@@ -209,11 +211,11 @@ and could be re-enabled without a rebuilt fixture.
 - **`metrics.jl:700`'s functor silently drops kwargs** for `OutputsTimelessMetric`. Known,
   unfixed.
 
-- **Wide-format only.** The metrics/output layer is hard-wired to a 2-D wide DataFrame
-  (`DATETIME_COL` + one column per component); wide is forced at the `read_key_wide` seam. Native
-  long-format and 3-D support is a real design change, not a flag flip — do not implement before
-  a design is approved. POM's sparse keys (`ActivePowerReserveVariable` 3-D,
-  `PiecewiseLinearBlockReserveOffer` 4-D, `HVDCPiecewiseLossVariable`) stay unreadable in wide.
+- **Long and wide frames.** The metrics layer reads the wide frame through `read_key_wide`.
+  The wide frame has `DATETIME_COL` plus one column per row of one non-time axis, or per row pair of two, named `a__b`.
+  `read_realized` and `read_executions` return either that wide frame or IOM's long columns: `DateTime`, `name`, `name2` for a second non-time axis, and `value`.
+  A dataset with three or more non-time axes throws in both formats.
+  Skipped parts, and unwritten parts under `ignore_status`, read as `missing`.
 
 ## When modifying code
 
