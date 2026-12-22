@@ -78,15 +78,39 @@ end
     @test PA.to_natural_units([5989.0], dataset, 100.0, "model") == [59.89]
 end
 
-@testset "read_key_wide throws when the interval exceeds the horizon" begin
+@testset "read_key_wide throws for a model whose executions do not join" begin
     out = load_outputs(
-        write_synthetic_outputs(mktempdir(), test_ro_sys; interval_steps = 5),
+        write_synthetic_outputs(mktempdir(), test_ro_sys; realized = false),
     )
-    key = PA.VariableName("ActivePowerVariable__ThermalStandard")
-    @test_throws ArgumentError PA.read_key_wide(out, key)
-    msg = _error_message(() -> PA.read_key_wide(out, key))
-    @test occursin("model model", msg) && occursin("5 hours", lowercase(msg)) ||
-          occursin("18000000 milliseconds", msg)
+    @test_throws ArgumentError PA.read_key_wide(out, ro_key)
+    msg = _error_message(() -> PA.read_key_wide(out, ro_key))
+    @test occursin("model model", msg)
+    @test occursin("supports_realized_values_post_calculation", msg) &&
+          occursin("read_executions", msg)
+    @test_throws ArgumentError PA.realized_timestamps(out)
+end
+
+@testset "the realized flag keeps the first interval of a single execution" begin
+    out = load_outputs(
+        write_synthetic_outputs(
+            mktempdir(), test_ro_sys; executions = 1, realized = true,
+        ),
+    )
+    df = PA.read_key_wide(out, ro_key)
+    @test df[!, PA.DATETIME_COL] == [FIXTURE_START, FIXTURE_START + Dates.Hour(1)]
+    @test df[!, ro_label] == [ro_v(1, 1), ro_v(1, 2)]
+end
+
+@testset "the fixture writes the realized flag by IOM's count rule" begin
+    function flag(; kwargs...)
+        dir = write_synthetic_outputs(mktempdir(), test_ro_sys; kwargs...)
+        model = PA.get_model(load_outputs(dir))
+        return IS.get_supports_realized_values_post_calculation(model)
+    end
+    @test flag() == true
+    @test flag(; executions = 1) == false
+    @test flag(; model_type = "emulation") == false
+    @test flag(; horizon = 1) == false
 end
 
 @testset "read_key_wide with one execution gives all horizon steps" begin

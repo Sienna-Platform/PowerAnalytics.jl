@@ -30,7 +30,8 @@ end
 """
 Return the timestamps of the wide frames of `o`, taken from the axes of its model. A decision
 model joins its execution and horizon axes, and an emulation model gives its time axis.
-Throw `ArgumentError` when the model has neither a time nor an execution axis.
+Throw `ArgumentError` when the model has neither a time nor an execution axis, or when its
+executions do not join into one series.
 """
 function realized_timestamps(
     o::LoadedOutputs;

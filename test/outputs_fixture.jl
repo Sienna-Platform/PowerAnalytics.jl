@@ -151,7 +151,8 @@ end
         with_network_resolution = true, unwritten_executions = Int[],
         skipped_executions = Int[], settings = Dict(),
         with_phase_shifter_angle = false, attachments = [], with_bounds = false,
-        with_subsets = false) -> dir
+        with_subsets = false,
+        realized = model_type == "decision" && executions > 1 && horizon > 1) -> dir
 
 Write a small outputs artifact for `sys` into `dir`, and the bundle of `sys` beside it.
 Every model holds these datasets, each named `<entry type>__<component type>` and annotated
@@ -208,6 +209,10 @@ of `optimizer_stats`; the row of an unwritten one stays `UNWRITTEN`. Throw `Argu
 a position is outside the model's positions, when the two lists overlap, or when unwritten
 positions are given with `status = :success`.
 
+`realized` is the model's `supports_realized_values_post_calculation`. Its default is IOM's
+count rule, a decision model with more than one execution, and `false` for the
+`horizon == 1` layout, which has no horizon axis.
+
 `status` is `:success`, `:failed`, or `:running`. `:running` leaves the document as the
 writer first wrote it.
 """
@@ -229,6 +234,7 @@ function write_synthetic_outputs(
     attachments::Vector{IS.OutputAttachment} = IS.OutputAttachment[],
     with_bounds::Bool = false,
     with_subsets::Bool = false,
+    realized::Bool = model_type == "decision" && executions > 1 && horizon > 1,
 )
     start = FIXTURE_START
     hour = Dates.Hour(1)
@@ -287,7 +293,7 @@ function write_synthetic_outputs(
             doc_models,
             IS.OutputsModel(;
                 name = name, model_type = model_type, source_data_uuid = uuid,
-                supports_realized_values_post_calculation = false,
+                supports_realized_values_post_calculation = realized,
                 settings = model_settings,
                 attachments = attachments,
                 axes = IS.OutputAxis[
@@ -456,7 +462,9 @@ Write an outputs artifact with one model `model` and one dataset
 `MultiAxisVariable__test` (entry type `MultiAxisVariable`, SU `ActivePower`, container
 `variables`). `axes` are the non-time axes of the dataset in document order and `axis_data`
 holds the data of each, by axis name. A decision model has the axes `[execution, axes...,
-horizon]`, an emulation model `[time, axes...]` with `horizon` time steps. The cell at
+horizon]`, an emulation model `[time, axes...]` with `horizon` time steps.
+`supports_realized_values_post_calculation` is `true` for a decision model with more than
+one execution. The cell at
 execution `e`, rows `(r1, ...)` of `axes`, and step `h` is `multi_axis_value(e, (r1, ...), h)`.
 """
 function write_multi_axis_outputs(
@@ -492,7 +500,7 @@ function write_multi_axis_outputs(
     )
     model = IS.OutputsModel(;
         name = "model", model_type = model_type, source_data_uuid = uuid,
-        supports_realized_values_post_calculation = false,
+        supports_realized_values_post_calculation = is_decision && executions > 1,
         settings = Dict{String, Any}(
             "base_power" => FIXTURE_BASE_POWER,
             "network_resolution" => "nodal",

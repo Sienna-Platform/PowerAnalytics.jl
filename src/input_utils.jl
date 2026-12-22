@@ -644,9 +644,9 @@ function _column_names(first_rows, second_rows)
     return vec([string(b, "__", a) for a in first_rows, b in second_rows])
 end
 
-# Rows kept from each execution: all steps for one execution, else one interval.
+# Rows kept from each execution: one interval when the model's executions join into one
+# series, else all steps of its single execution.
 function _steps_per_execution(exec::IS.ExecutionAxis, horizon::IS.HorizonAxis, o, what)
-    interval = IS.get_interval(exec)
     resolution = IS.get_resolution(horizon)
     if resolution <= zero(resolution)
         throw(
@@ -656,20 +656,19 @@ function _steps_per_execution(exec::IS.ExecutionAxis, horizon::IS.HorizonAxis, o
             ),
         )
     end
+    if IS.get_supports_realized_values_post_calculation(get_model(o))
+        return div(IS.get_interval(exec), resolution)
+    end
     if IS.axis_length(exec) == 1
         return IS.axis_length(horizon)
     end
-    n = div(interval, resolution)
-    if !iszero(rem(interval, resolution)) || n < 1 || n > IS.axis_length(horizon)
-        throw(
-            ArgumentError(
-                "model $(get_model_name(o)): $what has an " *
-                "interval of $interval and a resolution of $resolution. The interval " *
-                "must hold 1 to $(IS.axis_length(horizon)) whole resolution steps",
-            ),
-        )
-    end
-    return n
+    throw(
+        ArgumentError(
+            "model $(get_model_name(o)): $what has $(IS.axis_length(exec)) executions " *
+            "and supports_realized_values_post_calculation = false, so its executions " *
+            "do not join into one series. Read them with read_executions.",
+        ),
+    )
 end
 
 # The first `n` steps of each execution, in order.
