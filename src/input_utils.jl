@@ -35,6 +35,15 @@ function VariableName(
 end
 
 """
+Name the dataset of the entry type `entry` for the components of type `component`, with no
+qualifiers. `VariableName(ActivePowerVariable, ThermalStandard)` names
+`"ActivePowerVariable__ThermalStandard"`.
+"""
+function VariableName(entry::Type, component::Type)
+    return VariableName(_key_name(entry, component))
+end
+
+"""
 An output auxiliary variable named by its entry-type name rather than by the type itself.
 Pass `qualifiers`, e.g. `Dict("power" => "reactive")`, to select the dataset whose
 qualifiers equal them. A read throws `ArgumentError` when the dataset's `container`
@@ -52,6 +61,15 @@ function AuxVariableName(
     qualifiers::AbstractDict = Dict{String, String}(),
 )
     return AuxVariableName(String(name), Dict{String, String}(qualifiers))
+end
+
+"""
+Name the dataset of the entry type `entry` for the components of type `component`, with no
+qualifiers. `AuxVariableName(TimeDurationOn, ThermalStandard)` names
+`"TimeDurationOn__ThermalStandard"`.
+"""
+function AuxVariableName(entry::Type, component::Type)
+    return AuxVariableName(_key_name(entry, component))
 end
 
 """
@@ -75,6 +93,15 @@ function ParameterName(
 end
 
 """
+Name the dataset of the entry type `entry` for the components of type `component`, with no
+qualifiers. `ParameterName(ActivePowerTimeSeriesParameter, PowerLoad)` names
+`"ActivePowerTimeSeriesParameter__PowerLoad"`.
+"""
+function ParameterName(entry::Type, component::Type)
+    return ParameterName(_key_name(entry, component))
+end
+
+"""
 An output expression named by its entry-type name rather than by the type itself.
 Pass `qualifiers`, e.g. `Dict("power" => "reactive")`, to select the dataset whose
 qualifiers equal them. A read throws `ArgumentError` when the dataset's `container`
@@ -92,6 +119,15 @@ function ExpressionName(
     qualifiers::AbstractDict = Dict{String, String}(),
 )
     return ExpressionName(String(name), Dict{String, String}(qualifiers))
+end
+
+"""
+Name the dataset of the entry type `entry` for the components of type `component`, with no
+qualifiers. `ExpressionName(ProductionCostExpression, ThermalStandard)` names
+`"ProductionCostExpression__ThermalStandard"`.
+"""
+function ExpressionName(entry::Type, component::Type)
+    return ExpressionName(_key_name(entry, component))
 end
 
 """
@@ -113,6 +149,42 @@ end
 
 function DualName(name::AbstractString; qualifiers::AbstractDict = Dict{String, String}())
     return DualName(String(name), Dict{String, String}(qualifiers))
+end
+
+"""
+Name the dataset of the entry type `entry` for the components of type `component`, with no
+qualifiers. `DualName(CopperPlateBalanceConstraint, System)` names
+`"CopperPlateBalanceConstraint__System"`.
+"""
+function DualName(entry::Type, component::Type)
+    return DualName(_key_name(entry, component))
+end
+
+# A dataset name drops the trailing type parameters of a component type that are free or name
+# a unit system, so that a component's concrete type and its bare type give one name.
+_drops_param(::TypeVar) = true
+_drops_param(::Type{<:IS.AbstractUnitSystem}) = true
+_drops_param(::Any) = false
+
+function _rewrap(wrapper::Type, params::Vector{Any})
+    if isempty(params)
+        return wrapper
+    end
+    return wrapper{params...}
+end
+
+function _key_type_name(::Type{U}) where {U}
+    base = Base.unwrap_unionall(U)
+    params = collect(Any, base.parameters)
+    while !isempty(params) && _drops_param(last(params))
+        pop!(params)
+    end
+    canonical = _rewrap(base.name.wrapper, params)
+    return replace(replace(IS.strip_module_name(canonical), "{" => "__"), "}" => "")
+end
+
+function _key_name(entry::Type, component::Type)
+    return IS.strip_module_name(entry) * "__" * _key_type_name(component)
 end
 
 get_name(key::AbstractNamedKey) = key.name

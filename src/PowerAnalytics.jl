@@ -17,6 +17,7 @@ export LoadedOutputs, load_outputs, to_natural_units
 export load_network_factors, network_flow_coverage, read_lmp
 export VariableName, AuxVariableName, ParameterName, ExpressionName, DualName
 export realized_timestamps, read_realized_key_wide
+export list_dataset_names, execution_timestamps
 export parse_generator_mapping_file, parse_injector_categories, parse_generator_categories
 export mean, weighted_mean, unweighted_sum
 
@@ -68,6 +69,7 @@ include("input_utils.jl")
 include("network_flows.jl")
 include("lmp.jl")
 include("realized_outputs.jl")
+include("output_reads.jl")
 include("output_utils.jl")
 include("metrics.jl")
 include("builtin_component_selectors.jl")
