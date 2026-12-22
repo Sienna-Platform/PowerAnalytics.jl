@@ -700,14 +700,44 @@ function _execution_range(rows::UnitRange{Int}, n::Int)
     return (div(first(rows) - 1, n) + 1):(div(last(rows) - 1, n) + 1)
 end
 
-function _read_executions(o::LoadedOutputs, d::IS.OutputDataset, executions)
+_selected_executions(::Colon, n::Int) = 1:n
+_selected_executions(executions::UnitRange{Int}, ::Int) = executions
+
+# The array of `d` at `executions`, positions of its execution or time axis, which is the last
+# dimension. A `SKIPPED` position is `missing`, and so is an `UNWRITTEN` one when `o` ignores
+# the status of the artifact. The element type admits `missing` only when a position needs it.
+function _read_executions(
+    o::LoadedOutputs,
+    d::IS.OutputDataset,
+    executions::Union{Colon, UnitRange{Int}},
+)::AbstractArray
+    reader, model, dataset = get_reader(o), get_model_name(o), IS.get_name(d)
+    statuses = IS.read_part_status(reader, model, dataset)
+    positions = _selected_executions(executions, length(statuses))
+    unwritten = filter(p -> statuses[p] == IS.PartStatus.UNWRITTEN, positions)
+    if !isempty(unwritten) && !_get_ignore_status(o)
+        throw(
+            ArgumentError(
+                "model $model: dataset $dataset has positions $unwritten with status " *
+                "UNWRITTEN. Load with ignore_status = true to read them as missing.",
+            ),
+        )
+    end
     arr, _ = IS.read_dataset(
-        get_reader(o),
-        get_model_name(o),
-        IS.get_name(d);
-        execution = executions,
+        reader, model, dataset; execution = executions, require_written = false,
     )
-    return arr
+    absent = findall(!=(IS.PartStatus.WRITTEN), view(statuses, positions))
+    if isempty(absent)
+        return arr
+    end
+    return _with_missing(arr, absent)
+end
+
+# A copy of `arr` that is `missing` at the indices `absent` of its last dimension.
+function _with_missing(arr::AbstractArray{T, N}, absent::Vector{Int}) where {T, N}
+    result = Array{Union{Missing, T}, N}(arr)
+    selectdim(result, N, absent) .= missing
+    return result
 end
 
 # One vector per component of the stacked rows `rows`; row `i` is step `(i - 1) % n + 1` of

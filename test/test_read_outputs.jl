@@ -1,4 +1,7 @@
 test_ro_sys = PSB.build_system(PSB.PSITestSystems, "c_sys5")
+const ro_key = PA.VariableName("ActivePowerVariable__ThermalStandard")
+const ro_label = first(_fixture_labels(test_ro_sys, PSY.ThermalStandard))
+ro_v(e, h) = _fixture_value("ActivePowerVariable", e, 1, h) * FIXTURE_BASE_POWER
 
 @testset "read_key_wide scales SU values and joins executions" begin
     out = load_outputs(write_synthetic_outputs(mktempdir(), test_ro_sys))
@@ -116,15 +119,103 @@ end
           _fixture_value("ActivePowerVariable", 1, 1, 3) * FIXTURE_BASE_POWER
 end
 
-@testset "read_key_wide keeps NaN of an unwritten execution" begin
-    out = load_outputs(
-        write_synthetic_outputs(mktempdir(), test_ro_sys; nan_execution = 2),
+@testset "an unwritten execution reads as missing under ignore_status" begin
+    dir = write_synthetic_outputs(
+        mktempdir(), test_ro_sys; unwritten_executions = [2], status = :running,
     )
-    df = PA.read_key_wide(out, PA.VariableName("ActivePowerVariable__ThermalStandard"))
-    label = first(_fixture_labels(test_ro_sys, PSY.ThermalStandard))
-    @test all(isnan, df[3:4, label])
-    @test !any(iszero, df[3:4, label])
-    @test !any(isnan, df[1:2, label])
+    df = PA.read_key_wide(load_outputs(dir; ignore_status = true), ro_key)
+    @test eltype(df[!, ro_label]) == Union{Missing, Float64}
+    @test all(ismissing, df[3:4, ro_label])
+    @test df[1:2, ro_label] == [ro_v(1, 1), ro_v(1, 2)]
+end
+
+@testset "an unwritten execution throws without ignore_status" begin
+    dir = write_synthetic_outputs(
+        mktempdir(), test_ro_sys; unwritten_executions = [2], status = :running,
+    )
+    out = load_outputs(dir; ignore_status = true)
+    strict = PA.LoadedOutputs(PA.get_reader(out), "model", IS.get_source_data(out), false)
+    @test_throws ArgumentError PA.read_key_wide(strict, ro_key)
+    msg = _error_message(() -> PA.read_key_wide(strict, ro_key))
+    @test occursin("model model", msg) &&
+          occursin("ActivePowerVariable__ThermalStandard", msg)
+    @test occursin("UNWRITTEN", msg) && occursin("[2]", msg) &&
+          occursin("ignore_status = true", msg)
+end
+
+@testset "a skipped execution reads as missing" begin
+    out = load_outputs(
+        write_synthetic_outputs(mktempdir(), test_ro_sys; skipped_executions = [2]),
+    )
+    df = PA.read_key_wide(out, ro_key)
+    @test all(ismissing, df[3:4, ro_label])
+    @test df[1:2, ro_label] == [ro_v(1, 1), ro_v(1, 2)]
+    bus = first(_fixture_labels(test_ro_sys, PSY.ACBus))
+    duals = PA.read_key_wide(out, PA.DualName("NodalBalanceConstraint__ACBus"))
+    @test all(ismissing, duals[3:4, bus])
+    @test duals[1, bus] ==
+          _fixture_value("NodalBalanceConstraint", 1, 1, 1) / FIXTURE_BASE_POWER
+end
+
+@testset "a read with every execution skipped keeps the value column type" begin
+    out = load_outputs(
+        write_synthetic_outputs(mktempdir(), test_ro_sys; skipped_executions = [1, 2]),
+    )
+    for key in (ro_key, PA.DualName("NodalBalanceConstraint__ACBus"))
+        df = PA.read_key_wide(out, key)
+        @test all(ismissing, df[!, 2])
+        @test eltype(df[!, 2]) == Union{Missing, Float64}
+    end
+end
+
+@testset "a fully written read keeps Float64 columns" begin
+    df = PA.read_key_wide(
+        load_outputs(write_synthetic_outputs(mktempdir(), test_ro_sys)), ro_key,
+    )
+    @test eltype(df[!, ro_label]) == Float64
+end
+
+@testset "a skipped emulator row reads as missing" begin
+    out = load_outputs(
+        write_synthetic_outputs(
+            mktempdir(), test_ro_sys; model_type = "emulation", skipped_executions = [3],
+        ),
+    )
+    df = PA.read_key_wide(out, ro_key)
+    @test ismissing(df[3, ro_label])
+    @test df[[1, 2, 4], ro_label] == [ro_v(1, t) for t in (1, 2, 4)]
+end
+
+@testset "a realized window across a skipped execution keeps its timestamps" begin
+    out = load_outputs(
+        write_synthetic_outputs(
+            mktempdir(), test_ro_sys; executions = 3, skipped_executions = [2],
+        ),
+    )
+    df = PA.read_key_wide(out, ro_key; start_time = FIXTURE_START + Dates.Hour(1), len = 4)
+    @test df[!, PA.DATETIME_COL] == [FIXTURE_START + Dates.Hour(i) for i in 1:4]
+    @test isequal(df[!, ro_label], [ro_v(1, 2), missing, missing, ro_v(3, 1)])
+end
+
+@testset "metrics carry missing through a skipped execution" begin
+    out = load_outputs(
+        write_synthetic_outputs(mktempdir(), test_ro_sys; skipped_executions = [2]),
+    )
+    labels = _fixture_labels(test_ro_sys, PSY.ThermalStandard)
+    thermal = PSY.get_component(PSY.ThermalStandard, test_ro_sys, ro_label)
+    @test all(ismissing, get_data_vec(compute(calc_active_power, out, thermal))[3:4])
+    total = get_data_vec(
+        compute(
+            calc_active_power, out, make_selector(PSY.ThermalStandard; groupby = :all),
+        ),
+    )
+    @test all(ismissing, total[3:4])
+    @test total[1:2] == [
+        sum(
+            _fixture_value("ActivePowerVariable", 1, c, h) * FIXTURE_BASE_POWER for
+            c in eachindex(labels)
+        ) for h in 1:2
+    ]
 end
 
 @testset "read_key_wide filters by start_time and len" begin
@@ -226,12 +317,6 @@ end
     )
     @test_throws MethodError PA.make_system_indexed_metric(
         "x", RoEntryTypes.ActivePowerVariable,
-    )
-end
-
-@testset "write_synthetic_outputs rejects nan_execution for an emulation model" begin
-    @test_throws ArgumentError write_synthetic_outputs(
-        mktempdir(), test_ro_sys; model_type = "emulation", nan_execution = 1,
     )
 end
 

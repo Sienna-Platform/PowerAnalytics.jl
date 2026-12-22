@@ -64,16 +64,21 @@ function _to_natural(
     return _throw_no_conversion(dataset, IS.get_quantity_kind(dataset), model)
 end
 
-function _scale(values::AbstractArray{<:Number}, factor::Float64)
-    return values .* factor
+# An array of the type of a product or quotient of `values` and a `Float64`. A plain broadcast
+# would narrow the element type to `Missing` when every value is missing.
+_similar_float(values::AbstractArray) =
+    similar(values, promote_type(eltype(values), Float64))
+
+function _scale(values::AbstractArray{<:Union{Missing, Number}}, factor::Float64)
+    return _similar_float(values) .= values .* factor
 end
 
 function _scale(columns::AbstractVector{<:AbstractVector}, factor::Float64)
     return map(column -> _scale(column, factor), columns)
 end
 
-function _divide(values::AbstractArray{<:Number}, divisor::Float64)
-    return values ./ divisor
+function _divide(values::AbstractArray{<:Union{Missing, Number}}, divisor::Float64)
+    return _similar_float(values) .= values ./ divisor
 end
 
 function _divide(columns::AbstractVector{<:AbstractVector}, divisor::Float64)

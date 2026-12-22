@@ -148,7 +148,8 @@ end
 """
     write_synthetic_outputs(dir, sys; model_type = "decision", executions = 2, horizon = 4,
         interval_steps = 2, status = :success, models = ["model"], with_base_power = true,
-        with_network_resolution = true, nan_execution = 0, settings = Dict(),
+        with_network_resolution = true, unwritten_executions = Int[],
+        skipped_executions = Int[], settings = Dict(),
         with_phase_shifter_angle = false, attachments = [], with_bounds = false,
         with_subsets = false) -> dir
 
@@ -164,7 +165,7 @@ with its container:
 | `NodalBalanceConstraint` | `ACBus` | SU, `CostPerEnergy` | `duals` |
 | `ActivePowerTimeSeriesParameter` | `PowerLoad` | SU, `ActivePower` | `parameters` |
 
-and the table `optimizer_stats` (`execution` i64, `objective` f64, one row per execution).
+and the table `optimizer_stats` (`execution` i64, `objective` f64, one row per position).
 The settings hold `base_power = FIXTURE_BASE_POWER` and `network_resolution = "nodal"`.
 Component labels are sorted names.
 `with_bounds = true` adds the `FlowRateConstraint` duals `FlowRateConstraint__Line__lb`
@@ -179,6 +180,7 @@ last `ThermalStandard` label is in neither.
 component]` when `horizon == 1`. Execution `e` starts at `2024-01-01 + (e - 1) *
 interval_steps` hours. `model_type = "emulation"`: axes `[time, component]`, `horizon`
 time steps of one hour, and `executions` is ignored.
+A position is an execution of a decision model or a time step of an emulation model.
 
 Cell values: `10000e + 100c + h + offset`. `e` is the execution (1-based), `c` the position
 of the label, `h` the horizon or time step (1-based). The offset is 0.0 for
@@ -188,7 +190,7 @@ for `FlowRateConstraint`, 0.125 for `PowerAboveMinimumVariable`, and 0.0 for
 `PhaseShifterAngle`. The `lb` dual holds the negated values of the `ub` dual, and the `south`
 dataset the negated values of the `north` one; `c` counts within the subset.
 The system must hold at least one `PowerLoad`.
-For emulation `e` is 1. Table values: `execution = 1:executions`, `objective = 1000.0 * e`.
+For emulation `e` is 1. Table values at position `p`: `execution = p`, `objective = 1000.0 * p`.
 
 `settings` is merged into the settings of each model after `base_power` and
 `network_resolution`.
@@ -197,9 +199,14 @@ For emulation `e` is 1. Table values: `execution = 1:executions`, `objective = 1
 each one as an empty group.
 
 `with_base_power = false` leaves `base_power` out of the settings.
-`with_network_resolution = false` leaves `network_resolution` out. `nan_execution = e` writes
-every execution but `e` and leaves the document RUNNING, so execution `e` reads back as the
-HDF5 fill value (`NaN`).
+`with_network_resolution = false` leaves `network_resolution` out.
+
+Each model is written position by position, in ascending order. The positions in
+`skipped_executions` are marked `SKIPPED` in every dataset, and nothing is written at the
+positions in `unwritten_executions`, which stay `UNWRITTEN`. A skipped position keeps its row
+of `optimizer_stats`; the row of an unwritten one stays `UNWRITTEN`. Throw `ArgumentError`, before any write, when
+a position is outside the model's positions, when the two lists overlap, or when unwritten
+positions are given with `status = :success`.
 
 `status` is `:success`, `:failed`, or `:running`. `:running` leaves the document as the
 writer first wrote it.
@@ -215,7 +222,8 @@ function write_synthetic_outputs(
     models::Vector{String} = ["model"],
     with_base_power::Bool = true,
     with_network_resolution::Bool = true,
-    nan_execution::Int = 0,
+    unwritten_executions::Vector{Int} = Int[],
+    skipped_executions::Vector{Int} = Int[],
     settings::Dict{String, Any} = Dict{String, Any}(),
     with_phase_shifter_angle::Bool = false,
     attachments::Vector{IS.OutputAttachment} = IS.OutputAttachment[],
@@ -227,10 +235,12 @@ function write_synthetic_outputs(
     uuid = string(PSY.get_system_uuid(sys))
     bundle = "system-$uuid"
     is_decision = model_type == "decision"
-    n_exec = executions
-    if !is_decision
-        n_exec = 1
+    if is_decision
+        n_positions = executions
+    else
+        n_positions = horizon
     end
+    _check_fixture_positions(n_positions, unwritten_executions, skipped_executions, status)
     datasets = _fixture_datasets(with_bounds, with_subsets, with_phase_shifter_angle)
     axis_keys = unique(d.axis_key for d in datasets)
     labels = Dict(
@@ -254,7 +264,7 @@ function write_synthetic_outputs(
         push!(tail, IS.HorizonAxis(hour, horizon))
     end
     table = IS.OutputTable(
-        "optimizer_stats", n_exec,
+        "optimizer_stats", n_positions,
         [IS.OutputColumn("execution", "i64"), IS.OutputColumn("objective", "f64")],
     )
     doc_models = IS.OutputsModel[]
@@ -298,50 +308,66 @@ function write_synthetic_outputs(
     w = IS.open_outputs_writer(dir, doc; axis_data = axis_data)
     IS.write_system_bundle(sys, joinpath(dir, bundle))
     for name in models
-        for d in datasets
+        dataset_values = map(datasets) do d
             value = (e, c, h) -> d.sign * _fixture_value(d.entry_type, e, c, h)
             n = length(labels[d.axis_key])
             if is_decision && horizon > 1
-                vals = [value(e, c, h) for h in 1:horizon, c in 1:n, e in 1:executions]
+                return [value(e, c, h) for h in 1:horizon, c in 1:n, e in 1:executions]
             elseif is_decision
-                vals = [value(e, c, 1) for c in 1:n, e in 1:executions]
-            else
-                vals = [value(1, c, t) for c in 1:n, t in 1:horizon]
+                return [value(e, c, 1) for c in 1:n, e in 1:executions]
             end
-            if nan_execution > 0
-                is_decision || throw(
-                    ArgumentError("nan_execution needs a decision model, got $model_type"),
-                )
-                for e in 1:executions
-                    if e != nan_execution
-                        IS.write_execution!(w, name, d.name, _execution_slice(vals, e), e)
-                    end
+            return [value(1, c, t) for c in 1:n, t in 1:horizon]
+        end
+        for p in 1:n_positions
+            if p in unwritten_executions
+                continue
+            end
+            IS.write_table_rows!(
+                w, name, "optimizer_stats", (execution = [p], objective = [1000.0 * p]), p:p,
+            )
+            if p in skipped_executions
+                IS.mark_skipped!(w, name, p:p)
+                continue
+            end
+            for (d, vals) in zip(datasets, dataset_values)
+                if is_decision
+                    IS.write_execution!(w, name, d.name, selectdim(vals, ndims(vals), p), p)
+                else
+                    IS.write_rows!(w, name, d.name, vals[:, p:p], p:p)
                 end
-            else
-                IS.write_values!(w, name, d.name, vals)
             end
         end
-        IS.write_table!(
-            w, name, "optimizer_stats",
-            (execution = collect(1:n_exec), objective = [1000.0 * e for e in 1:n_exec]),
-        )
         for attachment in attachments
             IS.write_attachment!(Returns(nothing), w, name, IS.get_name(attachment))
         end
-    end
-    if nan_execution > 0
-        status = :running
     end
     write_status!(w, Val(status))
     return dir
 end
 
-function _execution_slice(vals::AbstractArray{<:Any, 3}, e::Int)
-    return vals[:, :, e]
-end
-
-function _execution_slice(vals::AbstractArray{<:Any, 2}, e::Int)
-    return vals[:, e]
+function _check_fixture_positions(
+    n_positions::Int,
+    unwritten::Vector{Int},
+    skipped::Vector{Int},
+    status::Symbol,
+)
+    outside = filter(p -> !(p in 1:n_positions), [unwritten; skipped])
+    if !isempty(outside)
+        throw(ArgumentError("positions $outside are outside 1:$n_positions"))
+    end
+    overlap = intersect(unwritten, skipped)
+    if !isempty(overlap)
+        throw(ArgumentError("positions $overlap are both unwritten and skipped"))
+    end
+    if !isempty(unwritten) && status == :success
+        throw(
+            ArgumentError(
+                "status = :success needs every position written or skipped, and positions " *
+                "$unwritten are unwritten",
+            ),
+        )
+    end
+    return
 end
 
 function write_status!(w::IS.OutputsWriter, ::Val{:success})
