@@ -1,7 +1,7 @@
 {
   "$schema": "https://json-schema.org/draft/2020-12/schema",
   "type": "object",
-  "description": "The outputs.json metadata document. It describes the raw model outputs that one run stored in the artifact. The artifact is the directory that holds outputs.json and the HDF5 files that the document refers to.",
+  "description": "The outputs.json metadata document. It describes the raw model outputs that one run stored in the artifact. The artifact is the directory that holds outputs.json and the HDF5 files that the document refers to. The HDF5 file records which parts of each dataset and table hold data, in one-dimensional arrays of PartStatus codes: /<model name>/status/datasets/<dataset name> for a dataset, one cell for each position of its layout status_axis, and /<model name>/status/tables/<table name> for a table, one cell for each row. Only a written part holds data.",
   "required": [
     "schema_version",
     "kind",

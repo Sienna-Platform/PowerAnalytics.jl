@@ -70,7 +70,8 @@
             "filters": [
               "shuffle",
               "deflate:3"
-            ]
+            ],
+            "status_axis": "time"
           },
           "path": "/base_case/datasets/PowerFlowVoltageMagnitude__ACBus"
         },
@@ -92,7 +93,8 @@
             "filters": [
               "shuffle",
               "deflate:3"
-            ]
+            ],
+            "status_axis": "time"
           },
           "path": "/base_case/datasets/PowerFlowConverged"
         }

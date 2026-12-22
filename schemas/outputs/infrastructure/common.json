@@ -108,6 +108,15 @@
       "type": "string",
       "pattern": "^[a-z][a-z0-9_]*$",
       "description": "Lower snake case name from the vocabulary of a domain."
+    },
+    "PartStatus": {
+      "type": "integer",
+      "enum": [
+        0,
+        1,
+        2
+      ],
+      "description": "Code of one cell of a status array, stored as an unsigned 8-bit integer. 0 means unwritten: no writer has stored the part yet. 1 means written. 2 means skipped: the producer will not store the part, for example because its solve failed. Only a written part holds data."
     }
   }
 }

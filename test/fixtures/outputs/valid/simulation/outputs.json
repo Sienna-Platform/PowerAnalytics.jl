@@ -94,7 +94,8 @@
             "filters": [
               "shuffle",
               "deflate:3"
-            ]
+            ],
+            "status_axis": "execution"
           },
           "path": "/UC/datasets/ActivePowerVariable__ThermalStandard",
           "annotations": {
@@ -123,7 +124,8 @@
             "filters": [
               "shuffle",
               "deflate:3"
-            ]
+            ],
+            "status_axis": "execution"
           },
           "path": "/UC/datasets/OnVariable__ThermalStandard",
           "annotations": {
@@ -152,7 +154,8 @@
             "filters": [
               "shuffle",
               "deflate:3"
-            ]
+            ],
+            "status_axis": "execution"
           },
           "path": "/UC/datasets/ActivePowerReserveVariable__ThermalStandard__OnlineReserve__ReserveUp",
           "annotations": {
@@ -181,7 +184,8 @@
             "filters": [
               "shuffle",
               "deflate:3"
-            ]
+            ],
+            "status_axis": "execution"
           },
           "path": "/UC/datasets/ProductionCostExpression__ThermalStandard",
           "annotations": {
@@ -307,7 +311,8 @@
             "filters": [
               "shuffle",
               "deflate:3"
-            ]
+            ],
+            "status_axis": "execution"
           },
           "path": "/ED/datasets/ActivePowerVariable__ThermalStandard",
           "annotations": {
@@ -336,7 +341,8 @@
             "filters": [
               "shuffle",
               "deflate:3"
-            ]
+            ],
+            "status_axis": "execution"
           },
           "path": "/ED/datasets/NodalBalanceActiveConstraint__ACBus",
           "annotations": {
@@ -365,7 +371,8 @@
             "filters": [
               "shuffle",
               "deflate:3"
-            ]
+            ],
+            "status_axis": "execution"
           },
           "path": "/ED/datasets/FlowRateConstraint__Line__lb",
           "qualifiers": {
@@ -397,7 +404,8 @@
             "filters": [
               "shuffle",
               "deflate:3"
-            ]
+            ],
+            "status_axis": "execution"
           },
           "path": "/ED/datasets/FlowRateConstraint__Line__ub",
           "qualifiers": {
@@ -429,7 +437,8 @@
             "filters": [
               "shuffle",
               "deflate:3"
-            ]
+            ],
+            "status_axis": "execution"
           },
           "path": "/ED/datasets/FlowRateConstraint__Line__ub__aggregates",
           "qualifiers": {
@@ -523,7 +532,8 @@
             "filters": [
               "shuffle",
               "deflate:3"
-            ]
+            ],
+            "status_axis": "time"
           },
           "path": "/EM/datasets/ActivePowerVariable__ThermalStandard",
           "annotations": {

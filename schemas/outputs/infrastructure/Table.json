@@ -85,5 +85,5 @@
       "description": "One column of a table."
     }
   },
-  "description": "A set of 1-D columns of the same length, such as optimizer statistics. Each column is one HDF5 dataset."
+  "description": "A set of 1-D columns of the same length, such as optimizer statistics. Each column is one HDF5 dataset. The status array of the table is a one-dimensional array of PartStatus codes at /<model name>/status/tables/<table name>, with one cell for each row."
 }

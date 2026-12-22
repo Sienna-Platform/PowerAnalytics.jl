@@ -95,7 +95,7 @@
     },
     "layout": {
       "$ref": "#/$defs/DatasetLayout",
-      "description": "HDF5 chunking and filters of the array, as written."
+      "description": "HDF5 chunking, filters, and status axis of the array, as written."
     },
     "path": {
       "type": "string",
@@ -219,6 +219,67 @@
           }
         }
       }
+    },
+    {
+      "if": {
+        "properties": {
+          "axes": {
+            "contains": {
+              "const": "execution"
+            }
+          }
+        },
+        "required": [
+          "axes"
+        ]
+      },
+      "then": {
+        "properties": {
+          "layout": {
+            "properties": {
+              "status_axis": {
+                "const": "execution"
+              }
+            }
+          }
+        }
+      },
+      "else": {
+        "if": {
+          "properties": {
+            "axes": {
+              "contains": {
+                "const": "time"
+              }
+            }
+          },
+          "required": [
+            "axes"
+          ]
+        },
+        "then": {
+          "properties": {
+            "layout": {
+              "properties": {
+                "status_axis": {
+                  "const": "time"
+                }
+              }
+            }
+          }
+        },
+        "else": {
+          "properties": {
+            "layout": {
+              "properties": {
+                "status_axis": {
+                  "const": null
+                }
+              }
+            }
+          }
+        }
+      }
     }
   ],
   "$defs": {
@@ -226,7 +287,8 @@
       "type": "object",
       "required": [
         "chunks",
-        "filters"
+        "filters",
+        "status_axis"
       ],
       "additionalProperties": false,
       "properties": {
@@ -245,9 +307,16 @@
             "$ref": "common.json#/$defs/Filter"
           },
           "description": "HDF5 filters that the writer applied, in order."
+        },
+        "status_axis": {
+          "type": [
+            "string",
+            "null"
+          ],
+          "description": "Axis that the status array of the dataset runs along: execution when the dataset has an execution axis, otherwise time when it has a time axis, otherwise null. The status array is a one-dimensional array of PartStatus codes at /<model name>/status/datasets/<dataset name>, with one cell for each position of this axis, or one cell when status_axis is null."
         }
       },
-      "description": "HDF5 storage layout of an array. A reader uses it to plan partial reads."
+      "description": "HDF5 storage layout of an array. A reader uses it to plan partial reads and to find the parts that hold data."
     }
   },
   "description": "One dense array of a model, identified by its name."

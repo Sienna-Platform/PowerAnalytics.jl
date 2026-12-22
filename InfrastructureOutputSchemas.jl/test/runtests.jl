@@ -237,6 +237,7 @@ const REJECTED = [
             dataset = find_model(doc, "model")["datasets"][1]
             dataset["axes"] = ["ThermalStandard", "horizon"]
             dataset["layout"]["chunks"] = [76, 48]
+            dataset["layout"]["status_axis"] = nothing
         end,
     ),
     (
@@ -413,6 +414,50 @@ const REJECTED = [
         "single",
         doc -> find_model(doc, "model")["settings"] = JSON.Object("nested" => JSON.Object()),
     ),
+    (
+        "dataset layout without status_axis",
+        "single",
+        doc -> delete!(find_model(doc, "model")["datasets"][1]["layout"], "status_axis"),
+    ),
+    (
+        "status_axis that is a number",
+        "single",
+        doc -> find_model(doc, "model")["datasets"][1]["layout"]["status_axis"] = 1,
+    ),
+    (
+        "status_axis null on a dataset with an execution axis",
+        "single",
+        doc -> find_model(doc, "model")["datasets"][1]["layout"]["status_axis"] = nothing,
+    ),
+    (
+        "status_axis horizon on a dataset with an execution axis",
+        "single",
+        doc -> find_model(doc, "model")["datasets"][1]["layout"]["status_axis"] = "horizon",
+    ),
+    (
+        "status_axis time on a dataset with execution and time axes",
+        "single",
+        function (doc)
+            dataset = find_model(doc, "model")["datasets"][1]
+            dataset["axes"] = ["execution", "ThermalStandard", "time"]
+            dataset["layout"]["status_axis"] = "time"
+        end,
+    ),
+    (
+        "status_axis execution on a dataset with a time axis and no execution axis",
+        "simulation",
+        doc -> find_model(doc, "EM")["datasets"][1]["layout"]["status_axis"] = "execution",
+    ),
+    (
+        "status_axis time on a dataset with no execution or time axis",
+        "single",
+        function (doc)
+            dataset = find_model(doc, "model")["datasets"][1]
+            dataset["axes"] = ["ThermalStandard"]
+            dataset["layout"]["chunks"] = [76]
+            dataset["layout"]["status_axis"] = "time"
+        end,
+    ),
 ]
 
 @testset "valid fixtures decode" begin
@@ -444,6 +489,52 @@ end
     doc = load_fixture("single")
     find_axis(find_model(doc, "model"), "horizon")["kind"] = "window"
     @test_throws r"/models/0/axes/\d+/kind: enum" decode(DOCUMENT, doc)
+end
+
+@testset "a status_axis error names the layout field" begin
+    doc = load_fixture("single")
+    delete!(find_model(doc, "model")["datasets"][1]["layout"], "status_axis")
+    @test_throws r"/models/0/datasets/0/layout: required" decode(DOCUMENT, doc)
+    doc = load_fixture("single")
+    find_model(doc, "model")["datasets"][1]["layout"]["status_axis"] = nothing
+    @test_throws r"/models/0/datasets/0/layout/status_axis: const" decode(DOCUMENT, doc)
+end
+
+@testset "status_axis decodes from the fixtures" begin
+    single = decode(DOCUMENT, load_fixture("single"))
+    @test [d.layout.status_axis for d in single.models[1].datasets] == fill("execution", 4)
+    simulation = decode(DOCUMENT, load_fixture("simulation"))
+    emulator = only(m for m in simulation.models if m.name == "EM")
+    @test [d.layout.status_axis for d in emulator.datasets] == ["time"]
+    for kind in ("power_flow", "security_analysis")
+        doc = decode(DOCUMENT, load_fixture(kind))
+        @test [d.layout.status_axis for d in doc.models[1].datasets] == ["time", "time"]
+    end
+end
+
+@testset "a dataset with no execution or time axis has a null status_axis" begin
+    raw = load_fixture("single")
+    dataset = find_model(raw, "model")["datasets"][1]
+    dataset["axes"] = ["ThermalStandard"]
+    dataset["layout"]["chunks"] = [76]
+    dataset["layout"]["status_axis"] = nothing
+    doc = decode(DOCUMENT, raw)
+    @test isnothing(doc.models[1].datasets[1].layout.status_axis)
+    layout = encode(doc)["models"][1]["datasets"][1]["layout"]
+    @test haskey(layout, "status_axis")
+    @test isnothing(layout["status_axis"])
+    @test occursin("\"status_axis\":null", JSON.json(layout))
+    @test encode(decode(DOCUMENT, JSON.parse(JSON.json(encode(doc))))) == encode(doc)
+    @test isnothing(decode(DOCUMENT, raw, false).models[1].datasets[1].layout.status_axis)
+end
+
+@testset "an empty filters array decodes" begin
+    raw = load_fixture("single")
+    find_model(raw, "model")["datasets"][1]["layout"]["filters"] = []
+    doc = decode(DOCUMENT, raw)
+    @test doc.models[1].datasets[1].layout.filters == String[]
+    @test isempty(encode(doc)["models"][1]["datasets"][1]["layout"]["filters"])
+    @test encode(decode(DOCUMENT, JSON.parse(JSON.json(encode(doc))))) == encode(doc)
 end
 
 @testset "dataset with qualifiers and annotations" begin

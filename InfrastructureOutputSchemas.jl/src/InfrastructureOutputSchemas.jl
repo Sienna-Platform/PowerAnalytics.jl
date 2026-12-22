@@ -601,10 +601,11 @@ function _encode(value::DatasetDtype)
 end
 Base.string(value::DatasetDtype) = string(value.value)
 
-@doc "    DatasetLayout\n\nHDF5 storage layout of an array. A reader uses it to plan partial reads.\n\n- `chunks`: Chunk size of each array dimension.\n- `filters`: HDF5 filters that the writer applied, in order."
+@doc "    DatasetLayout\n\nHDF5 storage layout of an array. A reader uses it to plan partial reads and to find the parts that hold data.\n\n- `chunks`: Chunk size of each array dimension.\n- `filters`: HDF5 filters that the writer applied, in order.\n- `status_axis`: Axis that the status array of the dataset runs along: execution when the dataset has an execution axis, otherwise time when it has a time axis, otherwise null. The status array is a one-dimensional array of PartStatus codes at /<model name>/status/datasets/<dataset name>, with one cell for each position of this axis, or one cell when status_axis is null."
 Base.@kwdef struct DatasetLayout
     chunks::Vector{Int64}
     filters::Vector{String}
+    status_axis::Union{Nothing,String}
 end
 _decode(::Type{DatasetLayout}, value) = _decode(DatasetLayout, value, true)
 function _decode(::Type{DatasetLayout}, _openapi_raw, _openapi_validate::Bool)
@@ -612,14 +613,16 @@ function _decode(::Type{DatasetLayout}, _openapi_raw, _openapi_validate::Bool)
     _openapi_object = _object(_openapi_raw, "DatasetLayout")
     _openapi_field_chunks = _decode_zoned(Vector{Int64}, _required(_openapi_object, "chunks", "DatasetLayout"), _openapi_validate)
     _openapi_field_filters = _decode_zoned(Vector{String}, _required(_openapi_object, "filters", "DatasetLayout"), _openapi_validate)
-    _openapi_unknown = setdiff(String.(collect(keys(_openapi_object))), collect(("chunks","filters")))
+    _openapi_field_status_axis = _decode_zoned(Union{Nothing,String}, _required(_openapi_object, "status_axis", "DatasetLayout"), _openapi_validate)
+    _openapi_unknown = setdiff(String.(collect(keys(_openapi_object))), collect(("chunks","filters","status_axis")))
     !_openapi_validate || isempty(_openapi_unknown) || throw(DecodeError("unknown fields while decoding DatasetLayout: " * join(_openapi_unknown, ", ")))
-    return DatasetLayout(; chunks = _openapi_field_chunks, filters = _openapi_field_filters)
+    return DatasetLayout(; chunks = _openapi_field_chunks, filters = _openapi_field_filters, status_axis = _openapi_field_status_axis)
 end
 function _encode(_openapi_value::DatasetLayout)
     _openapi_output = JSON.Object{String,Any}()
     _openapi_value.chunks isa Absent || (_openapi_output["chunks"] = _encode_zoned(_openapi_value.chunks))
     _openapi_value.filters isa Absent || (_openapi_output["filters"] = _encode_zoned(_openapi_value.filters))
+    _openapi_value.status_axis isa Absent || (_openapi_output["status_axis"] = _encode_zoned(_openapi_value.status_axis))
     return _validate_schema(_SPEC, (resource = "https://openapi.invalid/schema/external-5cf8c57a6c6f703b2210.json", pointer = "/\$defs/DatasetLayout"), _openapi_output, "encoding DatasetLayout"; direction = :neutral)
 end
 
@@ -627,10 +630,11 @@ function _form_fields(_openapi_value::DatasetLayout)
     _openapi_output = Pair{String,Any}[]
     _openapi_value.chunks isa Absent || push!(_openapi_output, "chunks" => _openapi_value.chunks)
     _openapi_value.filters isa Absent || push!(_openapi_output, "filters" => _openapi_value.filters)
+    _openapi_value.status_axis isa Absent || push!(_openapi_output, "status_axis" => _openapi_value.status_axis)
     return _openapi_output
 end
 
-@doc "    Dataset\n\nOne dense array of a model, identified by its name.\n\n- `name`: Name of the dataset, unique in its model. The producer chooses it; readers never parse it.\n- `entry_type`: Name of the producer's type for these values, such as a variable or expression type; for a dual, the constraint type. A convention may restrict the names.\n- `qualifiers`: Named constants that hold for the whole array, with snake_case keys and string values. They tell apart datasets that share an entry type and entity types and hold values for the same rows, for example bound lower and bound upper. A reader needs them to read the values correctly.\n- `annotations`: Facts that only readers of one convention use. Each value is a string, a number, or a boolean. A reader that ignores them still reads every value correctly.\n- `axes`: Axis names, in the storage order of the array dimensions. The writer sets the order. Each name is the name of one axis of the model. A time, execution, or horizon axis has the name of its kind. A component axis joins the component_type values of its columns with two underscores, for example OnlineReserve__ThermalStandard. A subset adds two underscores and the subset value, for example ThermalStandard__north. A label axis has the value of its name property, for example winding. An aggregate axis has the value of its name property, for example branch_aggregates; its name is lower snake case and is not time, execution, or horizon. An aggregate axis with a subset adds two underscores and the subset value.\n- `dtype`: Element type of the array.\n- `fill_value`: Value of the array cells that no solve wrote. It must match dtype: f64 and f32 take a number or \"NaN\"; i64 and i32 take an integer in the range of the dtype; bool takes a boolean.\n- `quantity_kind`: Kind of the physical quantity. The domain convention gives the permitted names.\n- `unit_system`: Unit system of the values.\n- `units`: Unit of the values. It is pu for SYSTEM_BASE and COMPONENT_BASE.\n- `layout`: HDF5 chunking and filters of the array, as written.\n- `path`: HDF5 path of the array."
+@doc "    Dataset\n\nOne dense array of a model, identified by its name.\n\n- `name`: Name of the dataset, unique in its model. The producer chooses it; readers never parse it.\n- `entry_type`: Name of the producer's type for these values, such as a variable or expression type; for a dual, the constraint type. A convention may restrict the names.\n- `qualifiers`: Named constants that hold for the whole array, with snake_case keys and string values. They tell apart datasets that share an entry type and entity types and hold values for the same rows, for example bound lower and bound upper. A reader needs them to read the values correctly.\n- `annotations`: Facts that only readers of one convention use. Each value is a string, a number, or a boolean. A reader that ignores them still reads every value correctly.\n- `axes`: Axis names, in the storage order of the array dimensions. The writer sets the order. Each name is the name of one axis of the model. A time, execution, or horizon axis has the name of its kind. A component axis joins the component_type values of its columns with two underscores, for example OnlineReserve__ThermalStandard. A subset adds two underscores and the subset value, for example ThermalStandard__north. A label axis has the value of its name property, for example winding. An aggregate axis has the value of its name property, for example branch_aggregates; its name is lower snake case and is not time, execution, or horizon. An aggregate axis with a subset adds two underscores and the subset value.\n- `dtype`: Element type of the array.\n- `fill_value`: Value of the array cells that no solve wrote. It must match dtype: f64 and f32 take a number or \"NaN\"; i64 and i32 take an integer in the range of the dtype; bool takes a boolean.\n- `quantity_kind`: Kind of the physical quantity. The domain convention gives the permitted names.\n- `unit_system`: Unit system of the values.\n- `units`: Unit of the values. It is pu for SYSTEM_BASE and COMPONENT_BASE.\n- `layout`: HDF5 chunking, filters, and status axis of the array, as written.\n- `path`: HDF5 path of the array."
 Base.@kwdef struct Dataset
     name::String
     entry_type::String
@@ -729,7 +733,7 @@ function _form_fields(_openapi_value::ModelSettings)
     return _openapi_output
 end
 
-@doc "    Table\n\nA set of 1-D columns of the same length, such as optimizer statistics. Each column is one HDF5 dataset.\n\n- `name`: Table name. It is unique in the model.\n- `group`: HDF5 group path that holds the columns.\n- `length`: Number of rows.\n- `columns`: Columns of the table."
+@doc "    Table\n\nA set of 1-D columns of the same length, such as optimizer statistics. Each column is one HDF5 dataset. The status array of the table is a one-dimensional array of PartStatus codes at /<model name>/status/tables/<table name>, with one cell for each row.\n\n- `name`: Table name. It is unique in the model.\n- `group`: HDF5 group path that holds the columns.\n- `length`: Number of rows.\n- `columns`: Columns of the table."
 Base.@kwdef struct Table
     name::String
     group::String
@@ -942,7 +946,7 @@ function _form_fields(_openapi_value::SimulationParams)
     return _openapi_output
 end
 
-@doc "    OutputsDocument\n\nThe outputs.json metadata document. It describes the raw model outputs that one run stored in the artifact. The artifact is the directory that holds outputs.json and the HDF5 files that the document refers to.\n\n- `schema_version`: Version of this schema that the document satisfies.\n- `kind`: Kind of run. Listing tools use it as a hint. Readers dispatch on the model_type of each model.\n- `producer`: The package that wrote the document.\n- `created_at`: Absolute instant. Requires a trailing Z or a UTC offset.\n- `status`: Status of the run.\n- `systems`: Maps the UUID of each source system to its directory, relative to the artifact.\n- `simulation`: Parameters of the simulation. Required when kind is simulation, and not allowed for other kinds.\n- `models`: The models that wrote data. Model names are unique in the document."
+@doc "    OutputsDocument\n\nThe outputs.json metadata document. It describes the raw model outputs that one run stored in the artifact. The artifact is the directory that holds outputs.json and the HDF5 files that the document refers to. The HDF5 file records which parts of each dataset and table hold data, in one-dimensional arrays of PartStatus codes: /<model name>/status/datasets/<dataset name> for a dataset, one cell for each position of its layout status_axis, and /<model name>/status/tables/<table name> for a table, one cell for each row. Only a written part holds data.\n\n- `schema_version`: Version of this schema that the document satisfies.\n- `kind`: Kind of run. Listing tools use it as a hint. Readers dispatch on the model_type of each model.\n- `producer`: The package that wrote the document.\n- `created_at`: Absolute instant. Requires a trailing Z or a UTC offset.\n- `status`: Status of the run.\n- `systems`: Maps the UUID of each source system to its directory, relative to the artifact.\n- `simulation`: Parameters of the simulation. Required when kind is simulation, and not allowed for other kinds.\n- `models`: The models that wrote data. Model names are unique in the document."
 Base.@kwdef struct OutputsDocument
     schema_version::String
     kind::String

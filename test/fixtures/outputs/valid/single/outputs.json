@@ -85,7 +85,8 @@
             "filters": [
               "shuffle",
               "deflate:3"
-            ]
+            ],
+            "status_axis": "execution"
           },
           "path": "/model/datasets/ActivePowerVariable__ThermalStandard",
           "annotations": {
@@ -114,7 +115,8 @@
             "filters": [
               "shuffle",
               "deflate:3"
-            ]
+            ],
+            "status_axis": "execution"
           },
           "path": "/model/datasets/OnVariable__ThermalStandard",
           "annotations": {
@@ -143,7 +145,8 @@
             "filters": [
               "shuffle",
               "deflate:3"
-            ]
+            ],
+            "status_axis": "execution"
           },
           "path": "/model/datasets/ActivePowerReserveVariable__ThermalStandard__OnlineReserve__ReserveUp",
           "annotations": {
@@ -172,7 +175,8 @@
             "filters": [
               "shuffle",
               "deflate:3"
-            ]
+            ],
+            "status_axis": "execution"
           },
           "path": "/model/datasets/ProductionCostExpression__ThermalStandard",
           "annotations": {

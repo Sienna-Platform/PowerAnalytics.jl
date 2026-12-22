@@ -29,6 +29,13 @@ A dataset is identified by its `name`, which is unique in its model; the produce
 `qualifiers` are constants of the whole array with snake_case keys and string values; a reader needs them to read the values correctly.
 `annotations` hold facts that only readers of one convention use; each value is a string, a number, or a boolean.
 
+A model records which parts of its arrays hold data.
+Each dataset has a status array at `/<model name>/status/datasets/<dataset name>`, and each table has one at `/<model name>/status/tables/<table name>`.
+A status array is one-dimensional and holds one unsigned 8-bit `PartStatus` code (`common.json`) per part: 0 unwritten, 1 written, 2 skipped.
+The parts of a dataset are the positions of its `layout.status_axis`: `execution` when the dataset has an execution axis, otherwise `time` when it has a time axis, otherwise `null`, which gives one cell for the whole array.
+The parts of a table are its rows.
+Only a written part holds data.
+
 A model can list `attachments`. Each attachment names an HDF5 group `/<model name>/attachments/<attachment name>`. The schema checks the `name`, `format`, and `format_version` fields. It does not check the group contents or that names are unique; InfrastructureSystems checks the names.
 
 Use an attachment only for data that a dataset or a table cannot hold. A dense array over the axes of the model is a dataset. A set of 1-D columns of the same length is a table. An attachment has no quantity kind and no units, and the generic reader does not read it. Each attachment format needs a reader that knows its layout.
