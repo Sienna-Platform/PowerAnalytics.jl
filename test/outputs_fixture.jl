@@ -305,20 +305,138 @@ function write_synthetic_outputs(
     with_unit_commitment::Bool = false,
     realized::Bool = model_type == "decision" && executions > 1 && horizon > 1,
 )
-    start = FIXTURE_START
     hour = Dates.Hour(1)
-    uuid = string(PSY.get_system_uuid(sys))
-    bundle = "system-$uuid"
-    is_decision = model_type == "decision"
-    if is_decision
-        n_positions = executions
+    tail = IS.OutputAxis[]
+    if model_type == "decision"
+        lead = IS.ExecutionAxis(FIXTURE_START, interval_steps * hour, executions)
+        if horizon > 1
+            push!(tail, IS.HorizonAxis(hour, horizon))
+        end
     else
-        n_positions = horizon
+        lead = IS.TimeAxis(FIXTURE_START, hour, horizon)
     end
-    _check_fixture_positions(n_positions, unwritten_executions, skipped_executions, status)
+    _check_fixture_positions(
+        IS.axis_length(lead), unwritten_executions, skipped_executions, status,
+    )
+    model_settings = Dict{String, Any}()
+    if with_base_power
+        model_settings["base_power"] = FIXTURE_BASE_POWER
+    end
+    if with_network_resolution
+        model_settings["network_resolution"] = "nodal"
+    end
+    merge!(model_settings, settings)
     datasets = _fixture_datasets(
         with_bounds, with_subsets, with_phase_shifter_angle, with_unit_commitment,
     )
+    fixture_models = [
+        _fixture_model(
+            name, sys, lead, tail, datasets;
+            realized = realized, settings = model_settings, attachments = attachments,
+        ) for name in models
+    ]
+    producer = IS.ProducerInfo("PowerOperationsModels", "0.1.0", "julia $VERSION")
+    doc = IS.OutputsDocument(
+        "single", producer, _fixture_bundles([sys]), [m.model for m in fixture_models],
+    )
+    w = _open_fixture_writer(dir, doc, [sys], fixture_models)
+    for m in fixture_models
+        _write_fixture_model!(w, m, unwritten_executions, skipped_executions)
+    end
+    write_status!(w, Val(status))
+    return dir
+end
+
+"""
+    write_synthetic_simulation(dir, uc_sys, ed_sys = uc_sys; steps = 2, status = :success,
+        skipped = Dict(), unwritten = Dict()) -> dir
+
+Write the outputs artifact of a simulation of `steps` steps of four hours into `dir`, and
+one bundle per distinct System UUID beside it. The execution order is `UC`, `ED`, `EM`:
+
+| Model | Type | System | Positions | Horizon | Realized flag |
+|---|---|---|---|---|---|
+| `UC` | decision | `uc_sys` | `steps` executions, every 4 hours | 6 hours | `steps > 1` |
+| `ED` | decision | `ed_sys` | `4 * steps` executions, every hour | 2 hours | `true` |
+| `EM` | emulation | `ed_sys` | `4 * steps` hours | none | `false` |
+
+Every model holds the datasets, cell values and `optimizer_stats` rows that
+[`write_synthetic_outputs`](@ref) writes with `with_unit_commitment = true`.
+`skipped[model]` and `unwritten[model]` are the positions of that model that
+`write_synthetic_outputs` takes as `skipped_executions` and `unwritten_executions`, and
+`status` is the same as there.
+"""
+function write_synthetic_simulation(
+    dir::AbstractString,
+    uc_sys::PSY.System,
+    ed_sys::PSY.System = uc_sys;
+    steps::Int = 2,
+    status::Symbol = :success,
+    skipped::Dict{String, Vector{Int}} = Dict{String, Vector{Int}}(),
+    unwritten::Dict{String, Vector{Int}} = Dict{String, Vector{Int}}(),
+)
+    hour = Dates.Hour(1)
+    step = Dates.Hour(4)
+    datasets = _fixture_datasets(false, false, false, true)
+    settings = Dict{String, Any}(
+        "base_power" => FIXTURE_BASE_POWER,
+        "network_resolution" => "nodal",
+    )
+    fixture_models = [
+        _fixture_model(
+            "UC", uc_sys, IS.ExecutionAxis(FIXTURE_START, step, steps),
+            IS.OutputAxis[IS.HorizonAxis(hour, 6)], datasets;
+            realized = steps > 1, settings = settings,
+        ),
+        _fixture_model(
+            "ED", ed_sys, IS.ExecutionAxis(FIXTURE_START, hour, 4 * steps),
+            IS.OutputAxis[IS.HorizonAxis(hour, 2)], datasets;
+            realized = true, settings = settings,
+        ),
+        _fixture_model(
+            "EM", ed_sys, IS.TimeAxis(FIXTURE_START, hour, 4 * steps),
+            IS.OutputAxis[], datasets;
+            realized = false, settings = settings,
+        ),
+    ]
+    positions = map(fixture_models) do m
+        name = IS.get_name(m.model)
+        return (get(unwritten, name, Int[]), get(skipped, name, Int[]))
+    end
+    for (m, (absent, skips)) in zip(fixture_models, positions)
+        _check_fixture_positions(IS.axis_length(m.lead), absent, skips, status)
+    end
+    systems = unique(PSY.get_system_uuid, [uc_sys, ed_sys])
+    producer = IS.ProducerInfo("PowerSimulations", "0.0.0", "julia $VERSION")
+    doc = IS.OutputsDocument(
+        "simulation", producer, _fixture_bundles(systems),
+        [m.model for m in fixture_models],
+        IS.Simulation.SimulationParams(FIXTURE_START, step, steps, ["UC", "ED", "EM"]),
+    )
+    w = _open_fixture_writer(dir, doc, systems, fixture_models)
+    for (m, (absent, skips)) in zip(fixture_models, positions)
+        _write_fixture_model!(w, m, absent, skips)
+    end
+    write_status!(w, Val(status))
+    return dir
+end
+
+_fixture_model_type(::IS.ExecutionAxis) = "decision"
+_fixture_model_type(::IS.TimeAxis) = "emulation"
+
+# One model of a fixture document with what its writer needs. `lead` is the axis of the
+# positions, `tail` holds the horizon axis when the model has one, and `datasets` come from
+# `_fixture_datasets`.
+function _fixture_model(
+    name::String,
+    sys::PSY.System,
+    lead::IS.OutputAxis,
+    tail::Vector{IS.OutputAxis},
+    datasets::Vector;
+    realized::Bool,
+    settings::Dict{String, Any},
+    attachments::Vector{IS.OutputAttachment} = IS.OutputAttachment[],
+)
     axis_keys = unique(d.axis_key for d in datasets)
     labels = Dict(
         (C, subset) => _fixture_subset_labels(_fixture_labels(sys, C), subset) for
@@ -330,94 +448,100 @@ function write_synthetic_outputs(
             length(labels[(C, subset)]), subset,
         ) for (C, subset) in axis_keys
     )
-    lead = IS.OutputAxis[]
-    if is_decision
-        push!(lead, IS.ExecutionAxis(start, interval_steps * hour, executions))
-    else
-        push!(lead, IS.TimeAxis(start, hour, horizon))
-    end
-    tail = IS.OutputAxis[]
-    if is_decision && horizon > 1
-        push!(tail, IS.HorizonAxis(hour, horizon))
-    end
-    table = _fixture_stats_table(n_positions)
-    doc_models = IS.OutputsModel[]
-    axis_data = Dict{Tuple{String, String}, IS.AxisData}()
-    for name in models
-        descriptors = IS.OutputDataset[
+    model = IS.OutputsModel(;
+        name = name, model_type = _fixture_model_type(lead),
+        source_data_uuid = string(PSY.get_system_uuid(sys)),
+        supports_realized_values_post_calculation = realized,
+        settings = settings,
+        attachments = attachments,
+        axes = IS.OutputAxis[lead, (component_axes[k] for k in axis_keys)..., tail...],
+        datasets = IS.OutputDataset[
             _fixture_descriptor(
-                d, IS.OutputAxis[lead..., component_axes[d.axis_key], tail...],
+                d, IS.OutputAxis[lead, component_axes[d.axis_key], tail...],
             ) for d in datasets
-        ]
-        model_settings = Dict{String, Any}()
-        if with_base_power
-            model_settings["base_power"] = FIXTURE_BASE_POWER
-        end
-        if with_network_resolution
-            model_settings["network_resolution"] = "nodal"
-        end
-        merge!(model_settings, settings)
-        push!(
-            doc_models,
-            IS.OutputsModel(;
-                name = name, model_type = model_type, source_data_uuid = uuid,
-                supports_realized_values_post_calculation = realized,
-                settings = model_settings,
-                attachments = attachments,
-                axes = IS.OutputAxis[
-                    lead...,
-                    (component_axes[k] for k in axis_keys)...,
-                    tail...,
-                ],
-                datasets = descriptors, tables = [table],
-            ),
-        )
-        for (C, subset) in axis_keys
-            axis_data[(name, IS.axis_name(component_axes[(C, subset)]))] =
-                _fixture_axis_data(sys, C, labels[(C, subset)])
-        end
-    end
-    producer = IS.ProducerInfo("PowerOperationsModels", "0.1.0", "julia $VERSION")
-    doc = IS.OutputsDocument("single", producer, Dict(uuid => bundle), doc_models)
+        ],
+        tables = [_fixture_stats_table(IS.axis_length(lead))],
+    )
+    axis_data = Dict{Tuple{String, String}, IS.AxisData}(
+        (name, IS.axis_name(component_axes[(C, subset)])) =>
+            _fixture_axis_data(sys, C, labels[(C, subset)]) for (C, subset) in axis_keys
+    )
+    return (
+        model = model, axis_data = axis_data, lead = lead, tail = tail,
+        datasets = datasets, labels = labels,
+    )
+end
+
+_fixture_bundle_name(sys::PSY.System) = "system-$(PSY.get_system_uuid(sys))"
+
+_fixture_bundles(systems::Vector{PSY.System}) = Dict{String, String}(
+    string(PSY.get_system_uuid(sys)) => _fixture_bundle_name(sys) for sys in systems
+)
+
+function _open_fixture_writer(
+    dir::AbstractString,
+    doc::IS.OutputsDocument,
+    systems::Vector{PSY.System},
+    fixture_models::Vector,
+)
+    axis_data = merge((m.axis_data for m in fixture_models)...)
     w = IS.open_outputs_writer(dir, doc; axis_data = axis_data)
-    IS.write_system_bundle(sys, joinpath(dir, bundle))
-    for name in models
-        dataset_values = map(datasets) do d
+    for sys in systems
+        IS.write_system_bundle(sys, joinpath(dir, _fixture_bundle_name(sys)))
+    end
+    return w
+end
+
+# Write the values `value(e, c, h)` of the `n` rows of dataset `dataset_name` at position `p`.
+function _write_fixture_position!(
+    w::IS.OutputsWriter, ::IS.ExecutionAxis, tail::Vector{IS.OutputAxis},
+    model_name::String, dataset_name::String, value::Function, n::Int, p::Int,
+)
+    if isempty(tail)
+        vals = [value(p, c, 1) for c in 1:n]
+    else
+        vals = [value(p, c, h) for h in 1:IS.axis_length(only(tail)), c in 1:n]
+    end
+    IS.write_execution!(w, model_name, dataset_name, vals, p)
+    return
+end
+
+function _write_fixture_position!(
+    w::IS.OutputsWriter, ::IS.TimeAxis, ::Vector{IS.OutputAxis},
+    model_name::String, dataset_name::String, value::Function, n::Int, p::Int,
+)
+    vals = [value(1, c, t) for c in 1:n, t in p:p]
+    IS.write_rows!(w, model_name, dataset_name, vals, p:p)
+    return
+end
+
+# Write the model `m` of `_fixture_model` position by position, in ascending order.
+function _write_fixture_model!(
+    w::IS.OutputsWriter,
+    m::NamedTuple,
+    unwritten::Vector{Int},
+    skipped::Vector{Int},
+)
+    name = IS.get_name(m.model)
+    for p in setdiff(1:IS.axis_length(m.lead), unwritten)
+        IS.write_table_rows!(
+            w, name, "optimizer_stats", _fixture_stats_rows(p:p, skipped), p:p,
+        )
+        if p in skipped
+            IS.mark_skipped!(w, name, p:p)
+            continue
+        end
+        for d in m.datasets
             value = (e, c, h) -> d.sign * _fixture_value(d.entry_type, e, c, h)
-            n = length(labels[d.axis_key])
-            if is_decision && horizon > 1
-                return [value(e, c, h) for h in 1:horizon, c in 1:n, e in 1:executions]
-            elseif is_decision
-                return [value(e, c, 1) for c in 1:n, e in 1:executions]
-            end
-            return [value(1, c, t) for c in 1:n, t in 1:horizon]
-        end
-        for p in 1:n_positions
-            if p in unwritten_executions
-                continue
-            end
-            IS.write_table_rows!(
-                w, name, "optimizer_stats",
-                _fixture_stats_rows(p:p, skipped_executions), p:p,
+            _write_fixture_position!(
+                w, m.lead, m.tail, name, d.name, value, length(m.labels[d.axis_key]), p,
             )
-            if p in skipped_executions
-                IS.mark_skipped!(w, name, p:p)
-                continue
-            end
-            for (d, vals) in zip(datasets, dataset_values)
-                if is_decision
-                    IS.write_execution!(w, name, d.name, selectdim(vals, ndims(vals), p), p)
-                else
-                    IS.write_rows!(w, name, d.name, vals[:, p:p], p:p)
-                end
-            end
-        end
-        for attachment in attachments
-            IS.write_attachment!(Returns(nothing), w, name, IS.get_name(attachment))
         end
     end
-    write_status!(w, Val(status))
-    return dir
+    for attachment in IS.get_attachments(m.model)
+        IS.write_attachment!(Returns(nothing), w, name, IS.get_name(attachment))
+    end
+    return
 end
 
 function _check_fixture_positions(

@@ -14,6 +14,7 @@ export is_col_meta, set_col_meta, set_col_meta!, get_time_df, get_time_vec, get_
 export compute, compute_all, hcat_timed_dfs, aggregate_time, compose_metrics
 export NoOutputError, read_component_output, read_system_indexed_output
 export LoadedOutputs, load_outputs, to_natural_units
+export SimulationOutputs, load_simulation_outputs, list_model_names, get_model_outputs
 export load_network_factors, network_flow_coverage, read_lmp
 export VariableName, AuxVariableName, ParameterName, ExpressionName, DualName
 export realized_timestamps, read_realized_key_wide
@@ -71,6 +72,7 @@ include("network_flows.jl")
 include("lmp.jl")
 include("realized_outputs.jl")
 include("output_reads.jl")
+include("simulation_outputs.jl")
 include("output_utils.jl")
 include("metrics.jl")
 include("builtin_component_selectors.jl")

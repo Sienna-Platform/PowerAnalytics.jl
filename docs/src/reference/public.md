@@ -21,7 +21,7 @@ Private = false
 
 ```@autodocs
 Modules = [PowerAnalytics]
-Pages   = ["load_outputs.jl", "realized_outputs.jl", "output_reads.jl", "output_units.jl"]
+Pages   = ["load_outputs.jl", "realized_outputs.jl", "output_reads.jl", "simulation_outputs.jl", "output_units.jl"]
 Order = [:module, :type, :function, :macro]
 Private = false
 ```
