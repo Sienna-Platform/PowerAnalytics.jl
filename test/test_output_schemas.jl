@@ -3,7 +3,7 @@ import InfrastructureOutputSchemas
 import PowerOutputSchemas
 
 const SCHEMAS_DIR = joinpath(dirname(@__DIR__), "schemas", "outputs", "power")
-# A copy of SiennaSchemas Core/units.json (commit 7233f9b). Update it when that file changes.
+# A copy of SiennaSchemas Core/units.json (commit 9ffffa4). Update it when that file changes.
 const UNITS_JSON = joinpath(@__DIR__, "fixtures", "sienna_schemas", "units.json")
 
 const SCHEMA_DOCS = Dict{String, Any}(

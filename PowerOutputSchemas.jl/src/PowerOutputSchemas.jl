@@ -276,7 +276,7 @@ end
 struct QuantityKind
     value::String
     function QuantityKind(value::String)
-        value in ("ActivePower","ReactivePower","ApparentPower","ActivePowerChangeRate","ElectricalEnergy","FractionPerTime","Voltage","CurrentFlow","Resistance","Reactance","Impedance","Conductance","Susceptance","Angle","Frequency","PowerPerFrequency","VoltagePerPower","Length","Elevation","Duration","OperationalDuration","CalendarPeriod","Dimensionless","Fraction","PowerFactor","HeatRate","StartFuelPerCapacity","VolumeFlowRate","HeadRate","Volume","Inductance","Capacitance","CostPerCapacity","CostPerEnergy","CostPerTime","CO2Emissions","Mass","Money","CostPerVolume","CostPerLevel","EmissionRate","CostPerMass") || throw(ArgumentError("invalid QuantityKind value $(repr(value))"))
+        value in ("ActivePower","ReactivePower","ApparentPower","ActivePowerChangeRate","ElectricalEnergy","FractionPerTime","Voltage","CurrentFlow","Resistance","Reactance","Impedance","Conductance","Susceptance","Angle","Frequency","PowerPerFrequency","VoltagePerPower","Length","Elevation","Duration","OperationalDuration","CalendarPeriod","Dimensionless","Fraction","PowerFactor","HeatRate","VolumePerEnergy","StartFuelPerCapacity","EnergyInput","EnergyInputRate","VolumeFlowRate","HeadRate","Volume","Inductance","Capacitance","CostPerCapacity","CostPerEnergy","CostPerTime","CostPerEnergyInput","CO2Emissions","Mass","Money","CostPerVolume","CostPerLevel","EmissionRate","CostPerMass") || throw(ArgumentError("invalid QuantityKind value $(repr(value))"))
         return new(value)
     end
 end
