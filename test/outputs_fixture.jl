@@ -9,6 +9,9 @@ const FIXTURE_DATASET_OFFSETS = Dict(
     "FlowRateConstraint" => 0.0625,
     "PowerAboveMinimumVariable" => 0.125,
     "PhaseShifterAngle" => 0.0,
+    "TimeDurationOn" => 0.375,
+    "StartUpCostExpression" => 0.3125,
+    "ShutDownCostExpression" => 0.4375,
 )
 
 # Container, quantity kind, unit system, and natural units of each fixture entry type.
@@ -21,7 +24,50 @@ const FIXTURE_ENTRY_UNITS = Dict(
     "FlowRateConstraint" => ("duals", "CostPerEnergy", IS.SU, ""),
     "PowerAboveMinimumVariable" => ("variables", "ActivePower", IS.SU, ""),
     "PhaseShifterAngle" => ("variables", "Angle", IS.NU, "rad"),
+    "TimeDurationOn" => ("aux_variables", "Dimensionless", IS.NU, "1"),
+    "StartUpCostExpression" => ("expressions", "Money", IS.NU, "USD"),
+    "ShutDownCostExpression" => ("expressions", "Money", IS.NU, "USD"),
 )
+
+# The name and dtype of each column of `optimizer_stats`.
+const FIXTURE_STATS_COLUMNS = [
+    ("execution", "i64"), ("detailed_stats", "bool"), ("objective_value", "f64"),
+    ("termination_status", "i64"), ("primal_status", "i64"), ("dual_status", "i64"),
+    ("solver_solve_time", "f64"), ("result_count", "i64"), ("has_values", "bool"),
+    ("has_duals", "bool"), ("objective_bound", "f64"), ("relative_gap", "f64"),
+    ("dual_objective_value", "f64"), ("solve_time", "f64"),
+    ("barrier_iterations", "f64"),
+    ("simplex_iterations", "f64"), ("node_count", "f64"), ("timed_solve_time", "f64"),
+    ("timed_calculate_aux_variables", "f64"), ("timed_calculate_dual_variables", "f64"),
+    ("solve_bytes_alloc", "f64"), ("sec_in_gc", "f64"),
+]
+
+function _fixture_stats_table(n_rows::Int)
+    columns =
+        [IS.OutputColumn(name, dtype) for (name, dtype) in FIXTURE_STATS_COLUMNS]
+    return IS.OutputTable("optimizer_stats", n_rows, columns)
+end
+
+_fixture_blank_column(::Val{:bool}, n::Int) = fill(true, n)
+_fixture_blank_column(::Val{:i64}, n::Int) = zeros(Int, n)
+_fixture_blank_column(::Val{:f64}, n::Int) = zeros(n)
+
+# The rows of `optimizer_stats` at `positions`, one vector per column.
+function _fixture_stats_rows(positions::UnitRange{Int}, skipped::Vector{Int})
+    n = length(positions)
+    blank = NamedTuple(
+        Symbol(name) => _fixture_blank_column(Val(Symbol(dtype)), n) for
+        (name, dtype) in FIXTURE_STATS_COLUMNS
+    )
+    values = (
+        execution = collect(positions),
+        objective_value = 1000.0 .* positions,
+        solve_time = 10.0 .* positions,
+        solve_bytes_alloc = 1.0e6 .* positions,
+        termination_status = [1 + (p in skipped) for p in positions],
+    )
+    return merge(blank, values)
+end
 
 function _error_message(f)
     try
@@ -92,6 +138,7 @@ function _fixture_datasets(
     with_bounds::Bool,
     with_subsets::Bool,
     with_phase_shifter_angle::Bool,
+    with_unit_commitment::Bool,
 )
     datasets = [
         _fixture_dataset("ActivePowerVariable", PSY.ThermalStandard),
@@ -102,6 +149,14 @@ function _fixture_datasets(
     ]
     if with_phase_shifter_angle
         push!(datasets, _fixture_dataset("PhaseShifterAngle", PSY.ACBus))
+    end
+    if with_unit_commitment
+        push!(
+            datasets,
+            _fixture_dataset("TimeDurationOn", PSY.ThermalStandard),
+            _fixture_dataset("StartUpCostExpression", PSY.ThermalStandard),
+            _fixture_dataset("ShutDownCostExpression", PSY.ThermalStandard),
+        )
     end
     if with_bounds
         push!(
@@ -151,7 +206,7 @@ end
         with_network_resolution = true, unwritten_executions = Int[],
         skipped_executions = Int[], settings = Dict(),
         with_phase_shifter_angle = false, attachments = [], with_bounds = false,
-        with_subsets = false,
+        with_subsets = false, with_unit_commitment = false,
         realized = model_type == "decision" && executions > 1 && horizon > 1) -> dir
 
 Write a small outputs artifact for `sys` into `dir`, and the bundle of `sys` beside it.
@@ -166,7 +221,8 @@ with its container:
 | `NodalBalanceConstraint` | `ACBus` | SU, `CostPerEnergy` | `duals` |
 | `ActivePowerTimeSeriesParameter` | `PowerLoad` | SU, `ActivePower` | `parameters` |
 
-and the table `optimizer_stats` (`execution` i64, `objective` f64, one row per position).
+and the table `optimizer_stats` with the columns `FIXTURE_STATS_COLUMNS`, one row per
+position.
 The settings hold `base_power = FIXTURE_BASE_POWER` and `network_resolution = "nodal"`.
 Component labels are sorted names.
 `with_bounds = true` adds the `FlowRateConstraint` duals `FlowRateConstraint__Line__lb`
@@ -176,6 +232,13 @@ both SU `CostPerEnergy`.
 `PowerAboveMinimumVariable__ThermalStandard__south` (SU `ActivePower`, no qualifiers) on the
 `ThermalStandard` subset axes `north` and `south` that `_fixture_subset_labels` gives; the
 last `ThermalStandard` label is in neither.
+`with_unit_commitment = true` adds these datasets on `ThermalStandard`:
+
+| Entry type | Units | Container |
+|---|---|---|
+| `TimeDurationOn` | NU, `Dimensionless` | `aux_variables` |
+| `StartUpCostExpression` | NU, `Money` | `expressions` |
+| `ShutDownCostExpression` | NU, `Money` | `expressions` |
 
 `model_type = "decision"`: axes `[execution, component, horizon]`, or `[execution,
 component]` when `horizon == 1`. Execution `e` starts at `2024-01-01 + (e - 1) *
@@ -188,10 +251,15 @@ of the label, `h` the horizon or time step (1-based). The offset is 0.0 for
 `ActivePowerVariable`, 0.25 for `ProductionCostExpression`, 0.5 for `VoltageMagnitude`,
 0.75 for `ActivePowerTimeSeriesParameter`, 0.875 for `NodalBalanceConstraint`, 0.0625
 for `FlowRateConstraint`, 0.125 for `PowerAboveMinimumVariable`, and 0.0 for
-`PhaseShifterAngle`. The `lb` dual holds the negated values of the `ub` dual, and the `south`
-dataset the negated values of the `north` one; `c` counts within the subset.
+`PhaseShifterAngle`, 0.375 for `TimeDurationOn`, 0.3125 for `StartUpCostExpression`, and
+0.4375 for `ShutDownCostExpression`.
+The `lb` dual holds the negated values of the `ub` dual, and the `south` dataset the negated
+values of the `north` one; `c` counts within the subset.
 The system must hold at least one `PowerLoad`.
-For emulation `e` is 1. Table values at position `p`: `execution = p`, `objective = 1000.0 * p`.
+For emulation `e` is 1. Table values at position `p`: `execution = p`,
+`objective_value = 1000.0 * p`, `solve_time = 10.0 * p`, `solve_bytes_alloc = 1.0e6 * p`,
+`termination_status = 2` for a skipped position and `1` otherwise, and `true` or zero, by
+dtype, in every other column.
 
 `settings` is merged into the settings of each model after `base_power` and
 `network_resolution`.
@@ -234,6 +302,7 @@ function write_synthetic_outputs(
     attachments::Vector{IS.OutputAttachment} = IS.OutputAttachment[],
     with_bounds::Bool = false,
     with_subsets::Bool = false,
+    with_unit_commitment::Bool = false,
     realized::Bool = model_type == "decision" && executions > 1 && horizon > 1,
 )
     start = FIXTURE_START
@@ -247,7 +316,9 @@ function write_synthetic_outputs(
         n_positions = horizon
     end
     _check_fixture_positions(n_positions, unwritten_executions, skipped_executions, status)
-    datasets = _fixture_datasets(with_bounds, with_subsets, with_phase_shifter_angle)
+    datasets = _fixture_datasets(
+        with_bounds, with_subsets, with_phase_shifter_angle, with_unit_commitment,
+    )
     axis_keys = unique(d.axis_key for d in datasets)
     labels = Dict(
         (C, subset) => _fixture_subset_labels(_fixture_labels(sys, C), subset) for
@@ -269,10 +340,7 @@ function write_synthetic_outputs(
     if is_decision && horizon > 1
         push!(tail, IS.HorizonAxis(hour, horizon))
     end
-    table = IS.OutputTable(
-        "optimizer_stats", n_positions,
-        [IS.OutputColumn("execution", "i64"), IS.OutputColumn("objective", "f64")],
-    )
+    table = _fixture_stats_table(n_positions)
     doc_models = IS.OutputsModel[]
     axis_data = Dict{Tuple{String, String}, IS.AxisData}()
     for name in models
@@ -329,7 +397,8 @@ function write_synthetic_outputs(
                 continue
             end
             IS.write_table_rows!(
-                w, name, "optimizer_stats", (execution = [p], objective = [1000.0 * p]), p:p,
+                w, name, "optimizer_stats",
+                _fixture_stats_rows(p:p, skipped_executions), p:p,
             )
             if p in skipped_executions
                 IS.mark_skipped!(w, name, p:p)
@@ -506,12 +575,7 @@ function write_multi_axis_outputs(
             "network_resolution" => "nodal",
         ),
         axes = all_axes, datasets = [dataset],
-        tables = [
-            IS.OutputTable(
-                "optimizer_stats", n_exec,
-                [IS.OutputColumn("execution", "i64"), IS.OutputColumn("objective", "f64")],
-            ),
-        ],
+        tables = [_fixture_stats_table(n_exec)],
     )
     producer = IS.ProducerInfo("PowerOperationsModels", "0.1.0", "julia $VERSION")
     doc = IS.OutputsDocument("single", producer, Dict(uuid => bundle), [model])
@@ -533,10 +597,7 @@ function write_multi_axis_outputs(
         return multi_axis_value(1, doc_index[2:end], doc_index[1])
     end
     IS.write_values!(w, "model", "MultiAxisVariable__test", vals)
-    IS.write_table!(
-        w, "model", "optimizer_stats",
-        (execution = collect(1:n_exec), objective = [1000.0 * e for e in 1:n_exec]),
-    )
+    IS.write_table!(w, "model", "optimizer_stats", _fixture_stats_rows(1:n_exec, Int[]))
     IS.finalize!(w; status = IS.Simulation.RunStatus.SUCCESSFULLY_FINALIZED)
     return dir
 end

@@ -80,8 +80,7 @@ import
     ..SystemTimedMetric,
     ..OutputsTimelessMetric,
     ..PSY,
-    ..get_reader,
-    ..get_model_name,
+    ..read_output_table,
     ..IS,
     ..Component,
     ..compute,
@@ -336,30 +335,22 @@ const calc_capacity_factor = ComponentTimedMetric(;
     ), component_agg_fn = weighted_mean, time_agg_fn = weighted_mean,
 )
 
-"Calculate the startup cost of the specified `ComponentSelector`"
-const calc_startup_cost = ComponentTimedMetric(;
-    name = "StartupCost",
-    eval_fn = (
-        (out::IS.Outputs, comp::Component; kwargs...) -> let
-            val = read_component_output(out, VariableName("StartVariable"), comp; kwargs...)
-            start_cost = PSY.get_start_up(PSY.get_operation_cost(comp))
-            get_data_vec(val) .*= start_cost
-            return val
-        end
-    ),
+"""
+Calculate the startup cost of the specified `ComponentSelector`, read in natural units from
+the `StartUpCostExpression` of the model
+"""
+const calc_startup_cost = make_component_metric_from_entry(
+    "StartupCost",
+    ExpressionName("StartUpCostExpression"),
 )
 
-"Calculate the shutdown cost of the specified `ComponentSelector`"
-const calc_shutdown_cost = ComponentTimedMetric(;
-    name = "ShutdownCost",
-    eval_fn = (
-        (out::IS.Outputs, comp::Component; kwargs...) -> let
-            val = read_component_output(out, VariableName("StopVariable"), comp; kwargs...)
-            stop_cost = PSY.get_shut_down(PSY.get_operation_cost(comp))
-            get_data_vec(val) .*= stop_cost
-            return val
-        end
-    ),
+"""
+Calculate the shutdown cost of the specified `ComponentSelector`, read in natural units from
+the `ShutDownCostExpression` of the model
+"""
+const calc_shutdown_cost = make_component_metric_from_entry(
+    "ShutdownCost",
+    ExpressionName("ShutDownCostExpression"),
 )
 
 _has_startup_shutdown_costs(::PSY.OperationalCost) = false
@@ -453,12 +444,7 @@ make_outputs_metric_from_sum_optimizer_stat(
     name::String,
     stats_key::String) = OutputsTimelessMetric(
     name,
-    (out::IS.Outputs) -> sum(
-        getproperty(
-            IS.read_table(get_reader(out), get_model_name(out), "optimizer_stats"),
-            Symbol(stats_key),
-        ),
-    ),
+    (out::IS.Outputs) -> sum(read_output_table(out, "optimizer_stats")[!, stats_key]),
 )
 
 "Sum the objective values achieved in the optimization problems"

@@ -244,3 +244,48 @@ function read_executions(
     )
     return _execution_frames(o, d, starts, offsets, arr, Val(table_format))
 end
+
+# OUTPUT TABLES
+function _check_table(o::LoadedOutputs, table_name::AbstractString)
+    tables = String[IS.get_name(t) for t in IS.get_tables(get_model(o))]
+    if !(table_name in tables)
+        throw(
+            NoOutputError(
+                "model $(get_model_name(o)) has no table $table_name. Its tables are " *
+                join(tables, ", "),
+            ),
+        )
+    end
+    return
+end
+
+"""
+Read the table `table_name` of `o`, such as `optimizer_stats`, with its columns in declared
+order and its values as stored, with no unit conversion. A row that was never written reads
+as `missing` in every column when `o` was loaded with `ignore_status = true`, and otherwise
+throws `ArgumentError`. Throw `NoOutputError` when the model has no table of that name.
+"""
+function read_output_table(o::LoadedOutputs, table_name::AbstractString)::DataFrame
+    _check_table(o, table_name)
+    reader, model = get_reader(o), get_model_name(o)
+    # The status comes first, as in `_read_executions`.
+    statuses = IS.read_table_status(reader, model, table_name)
+    frame = DataFrame(IS.read_table(reader, model, table_name; require_written = false))
+    absent = findall(!=(IS.PartStatus.WRITTEN), statuses)
+    if isempty(absent)
+        return frame
+    end
+    if !_get_ignore_status(o)
+        listing = join(("row $r is $(statuses[r])" for r in absent), ", ")
+        throw(
+            ArgumentError(
+                "model $model: table $table_name has rows that are not WRITTEN: " *
+                "$listing. Load with ignore_status = true to read them as missing.",
+            ),
+        )
+    end
+    for name in names(frame)
+        frame[!, name] = _with_missing(frame[!, name], absent)
+    end
+    return frame
+end
