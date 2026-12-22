@@ -296,6 +296,7 @@ function write_synthetic_outputs(
     producer = IS.ProducerInfo("PowerOperationsModels", "0.1.0", "julia $VERSION")
     doc = IS.OutputsDocument("single", producer, Dict(uuid => bundle), doc_models)
     w = IS.open_outputs_writer(dir, doc; axis_data = axis_data)
+    IS.write_system_bundle(sys, joinpath(dir, bundle))
     for name in models
         for d in datasets
             value = (e, c, h) -> d.sign * _fixture_value(d.entry_type, e, c, h)
@@ -328,7 +329,6 @@ function write_synthetic_outputs(
             IS.write_attachment!(Returns(nothing), w, name, IS.get_name(attachment))
         end
     end
-    PSY.to_file(sys, joinpath(dir, bundle))
     if nan_execution > 0
         status = :running
     end
@@ -355,9 +355,7 @@ function write_status!(w::IS.OutputsWriter, ::Val{:failed})
 end
 
 function write_status!(w::IS.OutputsWriter, ::Val{:running})
-    # IS has no public way to leave an artifact RUNNING, so close the file directly.
-    flush(w)
-    close(w.file)
+    close(w)
     return
 end
 
@@ -487,6 +485,7 @@ function write_multi_axis_outputs(
         ("model", name) => data for (name, data) in axis_data
     )
     w = IS.open_outputs_writer(dir, doc; axis_data = keyed)
+    IS.write_system_bundle(sys, joinpath(dir, bundle))
     # The array has the dimensions of the document axes in reverse; `Tuple(idx)` reversed
     # is the document-order index.
     dims = reverse([IS.axis_length(axis) for axis in all_axes])
@@ -504,7 +503,6 @@ function write_multi_axis_outputs(
         w, "model", "optimizer_stats",
         (execution = collect(1:n_exec), objective = [1000.0 * e for e in 1:n_exec]),
     )
-    PSY.to_file(sys, joinpath(dir, bundle))
     IS.finalize!(w; status = IS.Simulation.RunStatus.SUCCESSFULLY_FINALIZED)
     return dir
 end

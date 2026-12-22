@@ -18,11 +18,21 @@ end
 @testset "load_outputs one-argument form throws when a bundle component is renamed" begin
     dir = write_synthetic_outputs(mktempdir(), test_lo_sys)
     bundle = joinpath(dir, only(filter(startswith("system-"), readdir(dir))))
-    bundled = PSY.from_file(bundle)
-    renamed = first(PSY.get_components(PSY.ThermalStandard, bundled))
-    PSY.set_name!(bundled, renamed, "renamed_unit")
-    PSY.to_file(bundled, bundle; force = true)
+    rm(bundle; recursive = true)
+    renamed_sys = deepcopy(test_lo_sys)
+    PSY.set_name!(
+        renamed_sys,
+        first(PSY.get_components(PSY.ThermalStandard, renamed_sys)),
+        "renamed_unit",
+    )
+    IS.write_system_bundle(renamed_sys, bundle)
     @test_throws ArgumentError load_outputs(dir)
+end
+
+@testset "load_outputs keeps the System UUID of the document" begin
+    dir = write_synthetic_outputs(mktempdir(), test_lo_sys)
+    @test PSY.get_system_uuid(IS.get_source_data(load_outputs(dir))) ==
+          PSY.get_system_uuid(test_lo_sys)
 end
 
 @testset "load_outputs two-argument form validates the components" begin
@@ -41,12 +51,20 @@ end
     msg = _error_message(() -> load_outputs(dir))
     @test occursin(dir, msg)
     @test occursin("FAILED", msg)
+    @test occursin("ignore_status = true", msg)
+    @test_logs (:warn, r"FAILED") match_mode = :any load_outputs(dir; ignore_status = true)
 end
 
-@testset "load_outputs loads a RUNNING artifact" begin
+@testset "load_outputs refuses a RUNNING artifact unless ignore_status" begin
     dir = write_synthetic_outputs(mktempdir(), test_lo_sys; status = :running)
-    out = load_outputs(dir)
-    @test PA.get_model_name(out) == "model"
+    @test_throws ArgumentError load_outputs(dir)
+    msg = _error_message(() -> load_outputs(dir))
+    @test occursin(dir, msg) && occursin("RUNNING", msg) &&
+          occursin("ignore_status = true", msg)
+    @test_throws ArgumentError load_outputs(dir, test_lo_sys)
+    @test PA.get_model_name(load_outputs(dir; ignore_status = true)) == "model"
+    @test IS.get_source_data(load_outputs(dir, test_lo_sys; ignore_status = true)) ===
+          test_lo_sys
 end
 
 @testset "load_outputs needs the model keyword for two models" begin
