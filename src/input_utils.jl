@@ -486,6 +486,14 @@ function _select_dataset(
     return _only_dataset(o, model, key, column_types, candidates, matches)
 end
 
+# `true` when a dataset of the entry of `key` for the type of `comp` holds `comp`.
+function _has_component_column(o::LoadedOutputs, key::AbstractNamedKey, comp::Component)
+    model = get_model(o)
+    _, matches = _matching_datasets(model, key, [string(nameof(typeof(comp)))])
+    id = IS.get_id(comp)
+    return any(d -> id in _axis_ids(o, _component_axis_name(model, d)), matches)
+end
+
 # The name of the one component axis of `d`.
 function _component_axis_name(model::IS.OutputsModel, d::IS.OutputDataset)
     names = String[]

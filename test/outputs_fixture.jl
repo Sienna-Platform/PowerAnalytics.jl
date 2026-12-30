@@ -92,6 +92,7 @@ function _fixture_datasets(
     with_bounds::Bool,
     with_subsets::Bool,
     with_phase_shifter_angle::Bool,
+    with_interruptible_load::Bool,
 )
     datasets = [
         _fixture_dataset("ActivePowerVariable", PSY.ThermalStandard),
@@ -100,6 +101,12 @@ function _fixture_datasets(
         _fixture_dataset("NodalBalanceConstraint", PSY.ACBus),
         _fixture_dataset("ActivePowerTimeSeriesParameter", PSY.PowerLoad),
     ]
+    if with_interruptible_load
+        push!(
+            datasets,
+            _fixture_dataset("ActivePowerTimeSeriesParameter", PSY.InterruptiblePowerLoad),
+        )
+    end
     if with_phase_shifter_angle
         push!(datasets, _fixture_dataset("PhaseShifterAngle", PSY.ACBus))
     end
@@ -150,7 +157,7 @@ end
         interval_steps = 2, status = :success, models = ["model"], with_base_power = true,
         with_network_resolution = true, nan_execution = 0, settings = Dict(),
         with_phase_shifter_angle = false, attachments = [], with_bounds = false,
-        with_subsets = false) -> dir
+        with_subsets = false, with_interruptible_load = false) -> dir
 
 Write a small outputs artifact for `sys` into `dir`, and the bundle of `sys` beside it.
 Every model holds these datasets, each named `<entry type>__<component type>` and annotated
@@ -163,6 +170,7 @@ with its container:
 | `VoltageMagnitude` | `ACBus` | CU, `Voltage` | `aux_variables` |
 | `NodalBalanceConstraint` | `ACBus` | SU, `CostPerEnergy` | `duals` |
 | `ActivePowerTimeSeriesParameter` | `PowerLoad` | SU, `ActivePower` | `parameters` |
+| `ActivePowerTimeSeriesParameter` (`with_interruptible_load`) | `InterruptiblePowerLoad` | SU, `ActivePower` | `parameters` |
 
 and the table `optimizer_stats` (`execution` i64, `objective` f64, one row per execution).
 The settings hold `base_power = FIXTURE_BASE_POWER` and `network_resolution = "nodal"`.
@@ -221,6 +229,7 @@ function write_synthetic_outputs(
     attachments::Vector{IS.OutputAttachment} = IS.OutputAttachment[],
     with_bounds::Bool = false,
     with_subsets::Bool = false,
+    with_interruptible_load::Bool = false,
 )
     start = FIXTURE_START
     hour = Dates.Hour(1)
@@ -231,7 +240,12 @@ function write_synthetic_outputs(
     if !is_decision
         n_exec = 1
     end
-    datasets = _fixture_datasets(with_bounds, with_subsets, with_phase_shifter_angle)
+    datasets = _fixture_datasets(
+        with_bounds,
+        with_subsets,
+        with_phase_shifter_angle,
+        with_interruptible_load,
+    )
     axis_keys = unique(d.axis_key for d in datasets)
     labels = Dict(
         (C, subset) => _fixture_subset_labels(_fixture_labels(sys, C), subset) for
