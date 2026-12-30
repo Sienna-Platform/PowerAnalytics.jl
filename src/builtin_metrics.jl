@@ -93,6 +93,8 @@ import
     ..unweighted_sum,
     ..mean,
     ..read_component_output,
+    .._has_component_column,
+    ..realized_timestamps,
     ..VariableName,
     ..AuxVariableName,
     ..ParameterName,
@@ -223,16 +225,43 @@ const calc_power_output = make_component_metric_from_entry(
     AuxVariableName("PowerOutput"),
 )
 
-"Fetch the forecast active load of the specified `ComponentSelector`"
+# The demand of a load without a time series, in MW.
+_static_demand(load::PSY.ElectricLoad) = PSY.get_active_power(load, IS.PerUnit.NU)
+function _static_demand(load::Union{PSY.StandardLoad, PSY.InterruptibleStandardLoad})
+    return PSY.get_constant_active_power(load, IS.PerUnit.NU) +
+           PSY.get_impedance_active_power(load, IS.PerUnit.NU) +
+           PSY.get_current_active_power(load, IS.PerUnit.NU)
+end
+
+function _load_forecast(out::IS.Outputs, comp::Component; kwargs...)
+    key = ParameterName("ActivePowerTimeSeriesParameter")
+    if _has_component_column(out, key, comp)
+        return compute(calc_active_power_forecast, out, comp; kwargs...)
+    end
+    power = _static_demand(comp)
+    @warn "Load $(PSY.get_name(comp)) has no time series in the outputs; " *
+          "using its active power of $power MW at each time step"
+    times = realized_timestamps(out; kwargs...)
+    return DataFrame(
+        DATETIME_COL => times,
+        PSY.get_name(comp) => fill(power, length(times)),
+    )
+end
+
+# A shunt has no demand value.
+_load_forecast(
+    out::IS.Outputs,
+    comp::Union{PSY.FixedAdmittance, PSY.SwitchedAdmittance};
+    kwargs...,
+) = compute(calc_active_power_forecast, out, comp; kwargs...)
+
+"""
+Fetch the forecast demand of the specified `ComponentSelector`, positive for consumption. A
+load without a time series in the outputs takes its `active_power` at each time step.
+"""
 const calc_load_forecast = ComponentTimedMetric(;
     name = "LoadForecast",
-    # Load is negative power
-    # NOTE if we had our own time-indexed dataframe type we could overload multiplication with a scalar and simplify this
-    eval_fn = (out::IS.Outputs, comp::Component; kwargs...) -> let
-        val = compute(calc_active_power_forecast, out, comp; kwargs...)
-        get_data_vec(val) .*= -1
-        return val
-    end,
+    eval_fn = _load_forecast,
 )
 
 "Fetch the forecast active load of all the [`ElectricLoad`](@extref PowerSystems.ElectricLoad) [`Component`](@extref PowerSystems.Component)s in the system"
